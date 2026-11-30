@@ -71,6 +71,28 @@ var API_FNS = {
   returnAll: function (a) { return returnAll(a[0], a[1]); },
   setConsOrdered: function (a) { return setConsOrdered(a[0], a[1], a[2], a[3]); }
 };
+/* Where the phone was when the lead saved (if they allowed location). Set per request by api(). */
+var GPS_ = null;
+function gpsFrom_(args) {
+  for (var i = 0; i < args.length; i++) { var g = args[i] && args[i].gps;
+    if (g && isFinite(g.lat) && isFinite(g.lng)) return { link: 'https://maps.google.com/?q=' + Number(g.lat).toFixed(6) + ',' + Number(g.lng).toFixed(6), acc: Math.round(Number(g.acc) || 0) }; }
+  return null;
+}
+/** Writes stock-log rows at the bottom, with GPS when the phone sent one. */
+function writeRowsGps_(st, h, rows) {
+  rows.forEach(function (rw) { putGps_(st, h, rw); });
+  var w = Math.max.apply(null, rows.map(function (rw) { return rw.length; }));
+  rows.forEach(function (rw) { while (rw.length < w) rw.push(''); });
+  st.getRange(nextRow_(st, 1), 1, rows.length, w).setValues(rows);
+}
+/** Adds GPS and GPS ACCURACY (m) to a row being written, if the phone sent a location. */
+function putGps_(sh, h, row) {
+  if (!GPS_) return h;
+  ensureCol_(sh, 'GPS'); ensureCol_(sh, 'GPS ACCURACY (M)'); var h2 = headers_(sh);
+  while (row.length < h2.length) row.push('');
+  row[findCol_(h2, ['GPS'])] = GPS_.link; row[findCol_(h2, ['GPS ACCURACY (M)'])] = GPS_.acc || '';
+  return h2;
+}
 function api(body) {
   var out, req, cache, key;
   try {
@@ -82,6 +104,7 @@ function api(body) {
       var seen = cache.get(key);
       if (seen) return seen;
     }
+    GPS_ = gpsFrom_(req.args || []);
     out = JSON.stringify({ ok: true, val: fn(req.args || []) });
     if (key) cache.put(key, out, 21600);
   } catch (err) {
@@ -287,6 +310,7 @@ function submitRedTag(token, f) {
     put(['GROUP ID'], f.group || '');
     put(['EXTRA PHOTOS'], extra);
     if (notesCol >= 0) row[notesCol] = f.notes || '';
+    putGps_(sh, h, row);
     var r = nextRow_(sh, 1);
     sh.getRange(r, 1, 1, row.length).setValues([row]);
     // the pulled radio leaves the site: it's now bad and riding with whoever pulled it
@@ -392,7 +416,7 @@ function installFromTruck_(ss, c, user, item, qty, site, note, entry, group) {
   };
   if (fromTruck > 0) add(fromTruck, truck || store, '');
   if (short > 0) add(short, store, truck ? ' · taken from shop (not picked up in app)' : '');
-  if (rows.length) st.getRange(nextRow_(st, 1), 1, rows.length, h.length).setValues(rows);
+  if (rows.length) writeRowsGps_(st, h, rows);
   if (short > 0 && truck) {   // tell the manager in the red tag email
     var msg = short + ' x ' + item + ' taken from shop (' + (user.forName || user.name) + ' had ' + have + ' on the truck)';
     if (group) { var ca = CacheService.getScriptCache(), k = 'short_' + group; ca.put(k, ((ca.get(k) || '') + '\n' + msg).trim(), 3600); }
@@ -423,6 +447,7 @@ function submitConsumable(token, f) {
     put('SECTOR', String(f.sector).toUpperCase()); put('ALARM NOTES', f.notes); put('EMAIL ADDRESS', user.email); put('PHOTO', photo);
     put('ORDER SUBMITTED', false); put('ENTRY ID', entry); put('GROUP ID', f.group || '');
     // one row per unit used: 3 jumpers = 3 rows, tied together by ENTRY ID
+    putGps_(sh, h, row);
     var rows = []; for (var q = 0; q < qty; q++) rows.push(row.slice());
     var r = nextRow_(sh, 1);
     sh.getRange(r, 1, qty, row.length).setValues(rows);
@@ -466,6 +491,7 @@ function moveConsumable(token, f) {
     put('TIMESTAMP', new Date()); put('CONSUMABLE', item); put('QTY', qty); put('FROM', from); put('TO', to); put('ACTION', action);
     put('SITE ID', f.site || ''); put('NOTES', String(f.notes || '') + (user.forName ? (f.notes ? ' · ' : '') + 'Logged by ' + user.name + ' for ' + user.forName : ''));
     put('BY', user.email); put('ENTRY ID', Utilities.getUuid().slice(0, 8));
+    putGps_(sh, h, row);
     var r = nextRow_(sh, 1);
     sh.getRange(r, 1, 1, row.length).setValues([row]);
     if (action === 'INSTALL') addSite_(ss, f.site, f.market, user);
@@ -510,7 +536,7 @@ function returnAll(token, f) {
         put('NOTES', 'Return all to warehouse'); put('BY', user.email); put('ENTRY ID', Utilities.getUuid().slice(0, 8));
         rows.push(row); moved.push(onTruck[it] + ' × ' + it);
       });
-      if (rows.length) st.getRange(nextRow_(st, 1), 1, rows.length, h.length).setValues(rows);
+      if (rows.length) writeRowsGps_(st, h, rows);
     } else {
       var sh = ss.getSheetByName(c.inv);
       if (!sh) throw new Error('NO_TAB:' + c.inv);
@@ -964,6 +990,7 @@ function logMove_(ss, c, m) {
   put(['SITE ID IF INSTALLED'], m.site || '');
   put(['RADIO'], m.model || '');
   put(['MOVED BY'], m.by || '');
+  putGps_(sh, h, row);
   sh.getRange(nextRow_(sh, 1), 1, 1, row.length).setValues([row]);
 }
 function savePhoto_(p, name) {

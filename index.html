@@ -694,7 +694,20 @@ function setOutbox(a){
 function isNetErr(e){ return /Failed to fetch|NetworkError|Load failed|network|HTTP_5\d\d|HTTP 0|abort|timed? ?out|Connection failure/i.test(String(e&&(e.name+" "+e.message)||e||"")); }
 function newId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,10); }
 /** Saves now if there's signal, otherwise queues it. Resolves with the result, or {queued:true}. */
+/* Phone location for each save that moves or tags a part (skipped if the lead says no or it takes too long). */
+var GPS_FNS={transferRadio:1,installRadio:1,submitRedTag:1,submitConsumable:1,moveConsumable:1,receiveOrder:1,returnAll:1}, gpsLast=null;
+function getGps(){ return new Promise(function(res){
+  if(gpsLast&&Date.now()-gpsLast.at<120000) return res(gpsLast);
+  if(!navigator.geolocation) return res(null);
+  var done=false, t=setTimeout(function(){ if(!done){ done=true; res(gpsLast); } },6000);
+  try{ navigator.geolocation.getCurrentPosition(function(p){ if(done) return; done=true; clearTimeout(t); gpsLast={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()}; res(gpsLast); },
+    function(){ if(done) return; done=true; clearTimeout(t); res(null); },{enableHighAccuracy:true,timeout:6000,maximumAge:60000}); }catch(e){ done=true; clearTimeout(t); res(null); } }); }
 function save(fn,args,label){
+  if(GPS_FNS[fn]){ var o=args.filter(function(a){ return a&&typeof a==="object"&&!Array.isArray(a); }).pop();
+    if(o&&!o.gps) return getGps().then(function(g){ if(g) o.gps={lat:g.lat,lng:g.lng,acc:g.acc}; return save2(fn,args,label); }); }
+  return save2(fn,args,label);
+}
+function save2(fn,args,label){
   var id=newId();
   return call(fn,args,id).catch(function(e){
     if(!isNetErr(e)) throw e;
