@@ -695,7 +695,8 @@ function isNetErr(e){ return /Failed to fetch|NetworkError|Load failed|network|H
 function newId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,10); }
 /** Saves now if there's signal, otherwise queues it. Resolves with the result, or {queued:true}. */
 /* Phone location for each save that moves or tags a part (skipped if the lead says no or it takes too long). */
-var GPS_FNS={transferRadio:1,installRadio:1,submitRedTag:1,submitConsumable:1,moveConsumable:1,receiveOrder:1,returnAll:1}, gpsLast=null;
+/* Turned off for now (Nov 30). To turn back on, list the saves again: transferRadio, installRadio, submitRedTag, submitConsumable, moveConsumable, receiveOrder, returnAll */
+var GPS_FNS={}, gpsLast=null;
 function getGps(){ return new Promise(function(res){
   if(gpsLast&&Date.now()-gpsLast.at<120000) return res(gpsLast);
   if(!navigator.geolocation) return res(null);
