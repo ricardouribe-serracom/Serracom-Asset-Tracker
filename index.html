@@ -187,6 +187,8 @@ form textarea{min-height:64px;resize:vertical}
 .check{display:flex !important;grid-template-columns:none;align-items:center;gap:8px;font-weight:400 !important}
 .check input{width:18px;height:18px}
 .photos{display:flex;gap:10px;flex-wrap:wrap}
+.ck{font-size:12px;color:var(--muted)}.ck.ok{color:var(--good,#1f7a3a);font-weight:600}
+#invCheck{margin:6px 0 10px;font-size:14px}
 .xph{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.xp{position:relative}.xp button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-weight:700;line-height:24px;padding:0;cursor:pointer}
 .photos label{display:grid;gap:6px;justify-items:start}
 .thumb{width:72px;height:72px;object-fit:cover;border-radius:8px;background:var(--chip)}
@@ -368,6 +370,7 @@ function parseCode(text){
 }
 function parseScan(v){ var p=parseCode(v); return p.serial? {model:p.model,sn:p.serial,code:p.code,raw:p.flat} : null; }
 function toDate(v){ if(!v) return null; var d=new Date(v); return isNaN(d)?null:d; }
+function daysAgo(d){ return d?(Date.now()-d.getTime())/864e5:1e9; }
 function fmtDate(d){ return d? d.toLocaleDateString(undefined,{month:"short",day:"numeric"}) : "No date"; }
 function ago(t){ if(!t) return ""; var s=Math.max(0,Math.round((Date.now()-t)/1000)); if(s<60) return "just now"; var m=Math.round(s/60); if(m<60) return m+" min ago"; var h=Math.round(m/60); return h<24? h+" hr ago" : Math.round(h/24)+" days ago"; }
 function hidx(h,names){ for(var i=0;i<names.length;i++){ var j=h.indexOf(names[i]); if(j>=0) return j; } return -1; }
@@ -469,13 +472,13 @@ function buildMarket(m,t){
       if(e){ e.qty+=x.qty; e.rows.push(x.row); return; } x.rows=[x.row]; byId[key]=x; ent.push(x); });
     res.cons=ent.sort(function(a,b){return b.date-a.date;}); }
   if(t.inv&&t.inv.length){
-    var h=t.inv[0].map(H), c={st:hidx(h,["STATUS"]),md:hidx(h,["RADIO"]),nt:hidx(h,["NOTES"]),loc:hidx(h,["LOCATION"]),sn:hidx(h,["SERIAL NUMBER"]),scan:hidx(h,["SCANNED SN"]),as:hidx(h,["ASSET NUMBER"]),sas:hidx(h,["SCANNED ASSET"]),by:hidx(h,["LAST MOVED BY"]),at:hidx(h,["LAST MOVED"]),ds:hidx(h,["DATE OF SCAN"]),rma:hidx(h,["RMA #"]),sh:hidx(h,["SHIPPED"]),ph:hidx(h,["INSTALL PHOTO"])};
+    var h=t.inv[0].map(H), c={st:hidx(h,["STATUS"]),md:hidx(h,["RADIO"]),nt:hidx(h,["NOTES"]),loc:hidx(h,["LOCATION"]),sn:hidx(h,["SERIAL NUMBER"]),scan:hidx(h,["SCANNED SN"]),as:hidx(h,["ASSET NUMBER"]),sas:hidx(h,["SCANNED ASSET"]),by:hidx(h,["LAST MOVED BY"]),at:hidx(h,["LAST MOVED"]),ds:hidx(h,["DATE OF SCAN"]),rma:hidx(h,["RMA #"]),sh:hidx(h,["SHIPPED"]),ph:hidx(h,["INSTALL PHOTO"]),ck:hidx(h,["LAST CHECKED"])};
     res.inv=t.inv.slice(1).map(function(x,i){
       var scan=parseScan(x[c.scan]); var sn=SN(x[c.sn])||(scan&&scan.sn)||""; if(!sn) return null;
       var loc=H(x[c.loc]), note=S(x[c.nt]);
       return {row:i+2,status:H(x[c.st])||"GOOD",model:H(x[c.md])||(scan&&scan.model)||"UNKNOWN",loc:loc&&loc!=="???"?loc:"NO LOCATION",sn:sn,asset:SN(x[c.as])||SN(x[c.sas]),
         site:loc==="SITE"&&note?note.toUpperCase():"", note:loc==="SITE"?"":note, rma:c.rma>=0?S(x[c.rma]):"", photo:c.ph>=0&&/^https:\/\//.test(S(x[c.ph]))?S(x[c.ph]):"", shipped:c.sh>=0?toDate(x[c.sh]):null,
-        by:c.by>=0?S(x[c.by]):"", at:toDate(c.at>=0?x[c.at]:"")||toDate(c.ds>=0?x[c.ds]:"")};
+        by:c.by>=0?S(x[c.by]):"", at:toDate(c.at>=0?x[c.at]:"")||toDate(c.ds>=0?x[c.ds]:""), checked:c.ck>=0?toDate(x[c.ck]):null};
     }).filter(Boolean);
   }
   if(t.tags&&t.tags.length){
@@ -816,7 +819,7 @@ function viewInventory(){
     '<div class="photos"><label>Serial tag photo (required)<input id="xfPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="xfPhB">Add photo</span><img class="thumb" id="xfPhP" alt="Serial tag photo" hidden><span class="hint" id="xfPhH">Comes from your scan, or tap to take one</span></label></div>'+
     '<label id="xfRmaL" hidden>RMA #<input id="xfRma" type="text" class="mono" placeholder="If you have one" autocomplete="off" autocapitalize="characters"><span class="hint">Ship date is saved automatically</span></label>'+
   '</div><div id="xfErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="xfBtn">'+(rc?'Receive':'Transfer')+'</button></div></form></section>'+
-  (inv?'<section><div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' inventory</h2><p id="invCount"></p></div><div class="controls"><div class="srow"><input class="search mono" id="invSearch" type="text" placeholder="Search or check a serial, asset or site" aria-label="Search or check a radio" value="'+esc(invQuery)+'" autocomplete="off" autocapitalize="characters">'+scanButton("invSearch","any")+'</div><div id="chkOut"></div><div class="filters2"><label>Location<select id="invLocSel"></select></label><label>Radio type<select id="invModelSel"></select></label></div></div><div class="list" id="invList"></div></section>'
+  (inv?'<section><div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' inventory</h2><p id="invCount"></p></div><div class="controls"><div class="srow"><input class="search mono" id="invSearch" type="text" placeholder="Search or check a serial, asset or site" aria-label="Search or check a radio" value="'+esc(invQuery)+'" autocomplete="off" autocapitalize="characters">'+scanButton("invSearch","any")+'</div><div id="chkOut"></div><div class="filters2"><label>Location<select id="invLocSel"></select></label><label>Radio type<select id="invModelSel"></select></label></div></div><p id="invCheck" class="note" hidden></p><div class="list" id="invList"></div></section>'
      :'<section><div class="state"><h2>No '+esc(MARKETS[cur].name)+' inventory yet</h2><p>Scan the first radio in with Asset Transfer above.</p></div></section>');
   wireScan(app); wireReturnAll();
   var $=function(id){ return document.getElementById(id); };
@@ -855,7 +858,6 @@ function viewInventory(){
     var hit=findRadio(v);
     if((hit?hit.r.model:m)==="AOSD"&&CONS_MODELS.indexOf("AOSD")>=0) return bad("AOSD is counted now, not scanned. Tap Consumables at the top of Inventory and pick AOSD.");
     if(hit&&hit.m!==cur) return bad(v+" is listed in "+hit.m+" inventory. Switch to "+hit.m+" at the top to move it.");
-    if(hit&&hit.r.loc===destName) return bad(v+" is already at "+title(destName)+".");
     if(!hit&&!m) return bad("Choose the radio model.");
     if(!hit&&!a&&!noTag) return bad("Scan the T-Mobile asset tag, or tick \"No asset tag on this radio\".");
     var dupA=findAsset(a,v); if(dupA) return bad("Asset tag "+a+" is already on radio "+dupA.r.sn+". Check the tag.");
@@ -865,7 +867,7 @@ function viewInventory(){
     var p= rc? save("receiveOrder",[token,cur,rc.row,rc.badSn,d],"Received "+v+" for "+rc.site) : save("transferRadio",[token,cur,d],v+" to "+title(destName));
     p.then(function(r){
       var t=rc? (r&&r.transfer) : r;
-      savedMsg(r, rc? "Replacement "+v+" received into "+title(destName) : t.action==="added"? v+" added to "+title(t.to) : v+" moved from "+title(t.from)+" to "+title(t.to));
+      savedMsg(r, rc? "Replacement "+v+" received into "+title(destName) : t.action==="checked"? v+" checked at "+title(t.to)+". It's where the sheet says." : t.action==="added"? v+" added to "+title(t.to) : v+" moved from "+title(t.from)+" to "+title(t.to));
       receiving=null; return load(true).then(function(){ render(); }); })
       .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); bad(errText(err)); btn.disabled=false; btn.textContent=rc?"Receive":"Transfer"; }); });
 }
@@ -878,12 +880,16 @@ function drawInv(){
   document.getElementById("invModelSel").innerHTML=["All"].concat(models).map(function(md){ var n=inv.filter(function(r){ return (md==="All"||r.model===md)&&inLoc(r); }).length; return '<option value="'+esc(md)+'"'+(md===invModel?' selected':'')+'>'+esc(md==="All"?"All radios":md)+' ('+n+')</option>'; }).join("");
   var list=inv.filter(function(r){ return inLoc(r)&&inModel(r)&&(!q||r.sn.indexOf(q)>=0||(r.asset||"").indexOf(q)>=0||(r.site||"").indexOf(q)>=0||(r.rma||"").toUpperCase().indexOf(q)>=0); }).sort(function(a,b){return a.model.localeCompare(b.model)||a.sn.localeCompare(b.sn);});
   document.getElementById("invCount").textContent=list.length+" of "+plural(inv.length,"radio");
+  var ckEl=document.getElementById("invCheck"); if(ckEl){ var here=invFilter!=="All"&&invFilter!=="SITE"&&invFilter!=="TELLWORKS"?inv.filter(function(r){return r.loc===invFilter&&inModel(r);}):[];
+    var today=here.filter(function(r){ return r.checked&&daysAgo(r.checked)<1; }).length;
+    ckEl.hidden=!here.length; ckEl.innerHTML=here.length?'<b>'+today+' of '+here.length+'</b> checked today at '+esc(title(invFilter))+'. Scan each one with <b>Move it to</b> set here to check it off.':''; }
   document.getElementById("invList").innerHTML=list.length? list.map(function(r){
     var pill=r.status==="GOOD"?'<span class="pill good">Good</span>':'<span class="pill bad">'+esc(title(r.status))+'</span>';
     var where=r.loc==="TELLWORKS"? 'Tellworks'+(r.rma?' · RMA '+r.rma:'')+(r.shipped?' · shipped '+fmtDate(r.shipped):'') : title(r.loc)+(r.site?" · "+r.site:"")+(r.note&&/^Pulled from/.test(r.note)?" · "+r.note:"");
     var canReport=isMgr&&r.status==="GOOD"&&r.loc!=="SITE"&&r.loc!=="TELLWORKS";
     return '<div class="row"><div class="main"><span class="model">'+esc(r.model)+'</span><span class="mono">'+esc(r.sn)+'</span>'+pill+'</div>'+
       '<div class="sub"><span>'+esc(where)+esc(movedLine(r))+'</span>'+(r.asset&&r.asset!=="NA"?'<span class="mono">'+esc(r.asset)+'</span>':"")+'</div>'+
+      (r.loc!=="SITE"&&r.loc!=="TELLWORKS"?'<div class="sub">'+(r.checked?'<span class="ck'+(daysAgo(r.checked)<=7?' ok':'')+'">✓ Checked '+esc(fmtDate(r.checked))+'</span>':'<span class="ck">Not checked yet</span>')+'</div>':'')+
       (isMgr?'<select class="move" data-sn="'+esc(r.sn)+'" data-row="'+r.row+'" aria-label="Move '+esc(r.sn)+'">'+(r.loc==="NO LOCATION"?'<option value="" selected>No location</option>':"")+locs.filter(function(l){return l!=="NO LOCATION";}).map(function(l){return '<option value="'+esc(l)+'"'+(l===r.loc?" selected":"")+'>'+esc(title(l))+'</option>';}).join("")+
         '<option value="__status">'+(r.status==="GOOD"?"Mark bad":"Mark good")+'</option><option value="__market">Move to '+other+' inventory</option></select>'
         : (canReport?'<button class="btn quiet sm" type="button" data-report="'+esc(r.sn)+'">Report bad</button>':''))+'</div>'; }).join("") : !inv.length?'<div class="empty">No radios yet. Scan one in with Asset Transfer above.</div>' : (q.length>=5?'':'<div class="empty">No radios match. Clear the search or pick another location.</div>');

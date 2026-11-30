@@ -674,7 +674,14 @@ function transfer_(ss, user, c, d) {
   var r = hit ? hit.r : -1, from = '', action;
   if (r > 1) {
     from = String(sh.getRange(r, col('LOCATION')).getValue());
-    if (from.toUpperCase() === dest) throw new Error('ALREADY_THERE:' + dest);
+    if (from.toUpperCase() === dest) {   // scanned where the sheet says it is: an inventory check, not a move
+      ensureCol_(sh, 'LAST CHECKED');
+      sh.getRange(r, col('LAST CHECKED')).setValue(new Date());
+      if (d.photoUrl) sh.getRange(r, col('TRANSFER PHOTO')).setValue(d.photoUrl);
+      logMove_(ss, c, { loc: dest, sn: sn, model: sh.getRange(r, col('RADIO')).getValue(), asset: String(sh.getRange(r, col('ASSET NUMBER')).getValue()).replace(/^NA$/, ''),
+        by: byLine_(user), photo: d.photoUrl || '', notes: 'Checked in place (inventory check)' });
+      return { ok: true, action: 'checked', from: dest, to: dest, row: r };
+    }
     sh.getRange(r, col('LOCATION')).setValue(dest);
     if (from.toUpperCase() === 'SITE') sh.getRange(r, col('NOTES')).setValue('');
     action = 'moved';
@@ -698,6 +705,7 @@ function transfer_(ss, user, c, d) {
   if (d.photoUrl) sh.getRange(r, col('TRANSFER PHOTO')).setValue(d.photoUrl);
   markTyped_(sh, r, d.typed);
   stampRow_(sh, r, user);
+  ensureCol_(sh, 'LAST CHECKED'); sh.getRange(r, col('LAST CHECKED')).setValue(new Date());
   var how = action === 'added' ? 'Added' : 'Moved from ' + from;
   if (dest === 'TELLWORKS') how += ', shipped to Tellworks' + (d.rma ? ' (RMA ' + String(d.rma).trim().toUpperCase() + ')' : '');
   logMove_(ss, c, { loc: dest, sn: sn, model: d.model || sh.getRange(r, col('RADIO')).getValue(), asset: asset === 'NA' ? '' : asset, by: byLine_(user),
