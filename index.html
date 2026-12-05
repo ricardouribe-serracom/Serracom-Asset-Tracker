@@ -811,6 +811,9 @@ function wireSite(id){
 
 /* inventory + asset transfer */
 var invFilter="All", invModel="All", invQuery="", receiving=null;
+/* A radio already in the app, found by its T-Mobile asset tag (this market first). */
+function findByAsset(a){ a=SN(a); if(!a||a==="NA") return null; var hit=null, ms=[cur].concat(Object.keys(MARKETS).filter(function(m){return m!==cur;}));
+  ms.forEach(function(m){ (data[m].inv||[]).forEach(function(r){ if(!hit&&SN(r.asset)===a) hit={m:m,r:r}; }); }); return hit; }
 function findRadio(sn){ var hit=null; Object.keys(MARKETS).forEach(function(m){ (data[m].inv||[]).forEach(function(r){ if(!hit&&r.sn===sn) hit={m:m,r:r}; }); }); return hit; }
 function findAsset(a,sn){ var hit=null; if(!a||a==="NA") return null; Object.keys(MARKETS).forEach(function(m){ (data[m].inv||[]).forEach(function(r){ if(!hit&&r.asset===a&&r.sn!==sn) hit={m:m,r:r}; }); }); return hit; }
 function movedLine(r){ return (r.by||r.at)? ' · '+(r.by?nameOf(r.by)+', ':'')+(r.at?fmtDate(r.at):'') : ''; }
@@ -860,7 +863,12 @@ function viewInventory(){
     h.className="hint ok"; h.textContent="Now at "+title(hit.r.loc)+(hit.r.site?" ("+hit.r.site+")":"")+(hit.r.status!=="GOOD"?" · marked "+title(hit.r.status).toLowerCase():""); };
   scanHooks.xfSn=function(r){ scanRaw=r.raw||""; if(r.model) $("xfModel").value=r.model; if(r.photo) setPh(r.photo,true); describe(); };
   scanHooks["xfSn:mode"]=function(){ scanRaw=""; };
-  scanHooks.xfAsset=function(){ $("xfNoTag").checked=false; };
+  scanHooks.xfAsset=function(r){ $("xfNoTag").checked=false;
+    if(SN($("xfSn").value)) return; var hit=findByAsset(r.value); if(!hit) return;
+    setScanned("xfSn",{value:hit.r.sn,model:hit.r.model}); $("xfSnHint").textContent="From the asset tag · "+hit.r.model;
+    if(r.photo&&!xfPhoto) setPh(r.photo,true); describe(); };
+  /* typed asset tag (both boxes match): same lookup */
+  var xa2=$("xfAsset2"); if(xa2) xa2.addEventListener("input",function(){ var f=fieldVal("xfAsset","asset tag"); if(f.value&&!f.error&&/^TM\d{6,}$/.test(f.value)) scanHooks.xfAsset({value:f.value}); });
   $("xfSn").addEventListener("input",describe);
   $("xfForm").addEventListener("submit",function(e){ e.preventDefault();
     var sf=fieldVal("xfSn","serial number"), af=fieldVal("xfAsset","asset tag"), v=sf.value, m=$("xfModel").value, a=af.value, noTag=$("xfNoTag").checked;
@@ -1668,6 +1676,8 @@ function addPart(kind,replace){
   } else {
     wireScan(fs);
     var setPhoto=function(b64,fromScan){ photos["ph_"+i]=b64; var img=$("ph_"+i+"p"); img.src="data:image/jpeg;base64,"+b64; img.hidden=false; $("ph_"+i+"b").textContent="Replace photo"; $("ph_"+i+"h").textContent=fromScan?"From your scan":""; };
+    scanHooks["lAsset_"+i]=function(r){ if(SN($("lBad_"+i).value)) return; var hit=findByAsset(r.value); if(!hit) return;
+      setScanned("lBad_"+i,{value:hit.r.sn,model:hit.r.model}); if(hit.r.model&&!$("lModel_"+i).value) $("lModel_"+i).value=hit.r.model; checkBad(i); };
     scanHooks["lBad_"+i]=function(r){ if(r.model&&!$("lModel_"+i).value) $("lModel_"+i).value=r.model; checkBad(i); if(r.photo&&!photos["ph_"+i]) setPhoto(r.photo,true); };
     $("lBad_"+i).addEventListener("input",function(){ checkBad(i); });
     var pb=$("ph_"+i+"b"), open=function(e){ e.preventDefault(); $("ph_"+i).click(); };
