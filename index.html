@@ -187,6 +187,7 @@ form textarea{min-height:64px;resize:vertical}
 .check{display:flex !important;grid-template-columns:none;align-items:center;gap:8px;font-weight:400 !important}
 .check input{width:18px;height:18px}
 .photos{display:flex;gap:10px;flex-wrap:wrap}
+.draft{color:var(--good,#1f7a3a);font-size:13px}.linkbtn{background:none;border:0;color:var(--brand);text-decoration:underline;font:inherit;cursor:pointer;padding:0 4px}
 .ck{font-size:12px;color:var(--muted)}.ck.ok{color:var(--good,#1f7a3a);font-weight:600}
 #invCheck{margin:6px 0 10px;font-size:14px}
 .xph{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.xp{position:relative}.xp button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-weight:700;line-height:24px;padding:0;cursor:pointer}
@@ -1661,6 +1662,7 @@ function logFormHtml(){
       '<label>Ticket (INC #)<input id="lTicket" type="text" class="mono" placeholder="INC130236867" autocomplete="off" autocapitalize="characters"><span class="hint"></span></label></div>'+
     '<p class="note">Site and ticket once, then a part for each one you pulled. Asseted parts move to '+esc(title(myTruck()||MARKETS[cur].store))+' marked bad. Consumables and the replacement AOSD are installed at the site and taken off '+esc(title(myTruck()||MARKETS[cur].store))+'.</p>'+
     '<div id="parts"></div><div class="addrow"><button class="btn quiet" type="button" id="addAsset">+ Add asseted part</button><button class="btn quiet" type="button" id="addCons">+ Add consumable</button></div>'+
+    '<p id="draftNote" class="note draft" hidden><span></span> <button type="button" class="linkbtn" id="draftClear">Clear form</button></p>'+
     '<div class="actions"><button class="btn red" type="submit" id="logBtn">Create red tag</button></div></form></section>';
 }
 function addPart(kind,replace){
@@ -1670,9 +1672,10 @@ function addPart(kind,replace){
   else box.insertAdjacentHTML("beforeend",html);
   var fs=box.querySelector('.part[data-i="'+i+'"]');
   if(kind==="cons"){
+    fs._setC=function(d){ photos["c"+i]=d; $("cPh_"+i+"p").src="data:image/jpeg;base64,"+d; $("cPh_"+i+"p").hidden=false; $("cPh_"+i+"b").textContent="Replace photo"; saveDraftSoon(); };
     $("cItem_"+i).addEventListener("change",function(){ var c=data.cons.filter(function(x){return x.name===$("cItem_"+i).value;})[0]; $("cItem_"+i+"Hint").textContent=c&&c.part?c.part:""; });
     $("cPh_"+i+"b").addEventListener("click",function(e){ e.preventDefault(); $("cPh_"+i).click(); });
-    $("cPh_"+i).addEventListener("change",function(){ var f=$("cPh_"+i).files[0]; if(!f) return; shrink(f).then(function(d){ photos["c"+i]=d; $("cPh_"+i+"p").src="data:image/jpeg;base64,"+d; $("cPh_"+i+"p").hidden=false; $("cPh_"+i+"b").textContent="Replace photo"; }).catch(function(){ toast("That photo couldn't be read. Try another."); }); });
+    $("cPh_"+i).addEventListener("change",function(){ var f=$("cPh_"+i).files[0]; if(!f) return; shrink(f).then(function(d){ fs._setC(d); }).catch(function(){}); return; shrink(f).then(function(d){ photos["c"+i]=d; $("cPh_"+i+"p").src="data:image/jpeg;base64,"+d; $("cPh_"+i+"p").hidden=false; $("cPh_"+i+"b").textContent="Replace photo"; }).catch(function(){ toast("That photo couldn't be read. Try another."); }); });
   } else {
     wireScan(fs);
     var setPhoto=function(b64,fromScan){ photos["ph_"+i]=b64; var img=$("ph_"+i+"p"); img.src="data:image/jpeg;base64,"+b64; img.hidden=false; $("ph_"+i+"b").textContent="Replace photo"; $("ph_"+i+"h").textContent=fromScan?"From your scan":""; };
@@ -1683,9 +1686,11 @@ function addPart(kind,replace){
     var pb=$("ph_"+i+"b"), open=function(e){ e.preventDefault(); $("ph_"+i).click(); };
     pb.addEventListener("click",open); pb.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" ") open(e); });
     $("ph_"+i).addEventListener("change",function(){ var f=$("ph_"+i).files[0]; if(!f) return; shrink(f).then(function(d){ setPhoto(d,false); }).catch(function(){ toast("That photo couldn't be read. Try another."); }); });
+    fs._setPhoto=setPhoto;
     extras[i]=[];
     var drawX=function(){ $("xph_"+i).innerHTML=extras[i].map(function(d,n){ return '<span class="xp"><img class="thumb" src="data:image/jpeg;base64,'+d+'" alt="Extra photo '+(n+1)+'"><button type="button" data-x="'+n+'" aria-label="Remove extra photo '+(n+1)+'">×</button></span>'; }).join("");
       $("xbtn_"+i).hidden=!data.extraPhotos||extras[i].length>=6; $("xh_"+i).textContent=extras[i].length?extras[i].length+" extra photo"+(extras[i].length>1?"s":"")+(extras[i].length>=6?" (max)":""):"Optional: damage, water, LEDs, alarms. Up to 6."; };
+    fs._drawX=drawX;
     $("xbtn_"+i).onclick=function(){ $("xin_"+i).click(); };
     $("xph_"+i).onclick=function(e){ var x=e.target.closest("[data-x]"); if(!x) return; extras[i].splice(+x.dataset.x,1); drawX(); };
     $("xin_"+i).addEventListener("change",function(){ var fl=[].slice.call($("xin_"+i).files).slice(0,6-extras[i].length); $("xin_"+i).value="";
@@ -1695,12 +1700,59 @@ function addPart(kind,replace){
   [].forEach.call(fs.querySelectorAll(".ksw button"),function(b){ b.onclick=function(){ if(b.dataset.kind!==fs.dataset.kind) addPart(b.dataset.kind,fs); }; });
   if(i>1&&!replace) fs.scrollIntoView({behavior:"smooth",block:"start"});
 }
+/* ---- Red tag drafts: what's typed is kept on this phone until the red tag is created or cleared ---- */
+var draftTimer=null, draftLast="";
+/* scans and photos fill fields without typing, so also check every few seconds, and right when the app is closed */
+setInterval(function(){ if(document.getElementById("logForm")) saveDraftNow(); },4000);
+document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="hidden"&&document.getElementById("logForm")) saveDraftNow(); });
+function draftKey(){ return "rtt.draft."+cur+"."+(asWho()||"me"); }
+function collectDraft(){
+  var $=function(id){return document.getElementById(id);}; if(!$("logForm")) return null;
+  var d={at:Date.now(),site:$("lSite").value,ticket:$("lTicket").value,parts:[]};
+  [].forEach.call(document.querySelectorAll("#parts .part"),function(fs){ var i=fs.dataset.i, re=new RegExp("_"+i+"(?=2?$)"), f={}, modes={};
+    [].forEach.call(fs.querySelectorAll("input,select,textarea"),function(el){ if(!el.id||el.type==="file") return; var k=el.id.replace(re,"");
+      f[k]=el.type==="checkbox"?el.checked:el.value; if(el.dataset.mode) modes[k]=el.dataset.mode; });
+    d.parts.push({kind:fs.dataset.kind,f:f,modes:modes,ph:photos["ph_"+i]||"",c:photos["c"+i]||"",ex:(extras[i]||[]).slice()}); });
+  return d;
+}
+function hasContent(d){ return d&&(S(d.site)||S(d.ticket)||d.parts.some(function(p){ return Object.keys(p.f).some(function(k){ var v=p.f[k]; return v&&v!==true&&!(k==="cQty"&&v==="1"); })||p.ph||p.c||p.ex.length; })); }
+function saveDraftNow(){ var d=collectDraft(); if(!d) return; var k=draftKey(), st=document.getElementById("draftNote");
+  try{ if(!hasContent(d)){ localStorage.removeItem(k); draftLast=""; if(st) st.hidden=true; return; }
+    var at=d.at; d.at=0; var js=JSON.stringify(d); d.at=at; if(js===draftLast&&st&&!st.hidden) return; draftLast=js;
+    try{ localStorage.setItem(k,JSON.stringify(d)); }
+    catch(e){ d.parts.forEach(function(p){ p.ph=""; p.c=""; p.ex=[]; }); d.noPhotos=true; localStorage.setItem(k,JSON.stringify(d)); }
+    if(st){ st.hidden=false; st.querySelector("span").textContent="Draft saved on this phone"+(d.noPhotos?" (phone storage full, photos not kept)":"")+" · "+new Date(d.at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}); }
+  }catch(e){} }
+function saveDraftSoon(){ clearTimeout(draftTimer); draftTimer=setTimeout(saveDraftNow,800); }
+function clearDraft(){ try{ localStorage.removeItem(draftKey()); }catch(e){} }
+function restoreDraft(d){
+  var $=function(id){return document.getElementById(id);};
+  $("lSite").value=d.site||""; $("lSite").dispatchEvent(new Event("input")); $("lTicket").value=d.ticket||"";
+  (d.parts.length?d.parts:[{kind:"asset",f:{},modes:{},ex:[]}]).forEach(function(p,n){
+    if(n===0){ var first=document.querySelector("#parts .part"); if(first.dataset.kind!==p.kind) addPart(p.kind,first); } else addPart(p.kind);
+    var fs=document.querySelectorAll("#parts .part")[n], i=fs.dataset.i, id=function(k){ return k.replace(/2$/,"")===k?k+"_"+i:k.replace(/2$/,"")+"_"+i+"2"; };
+    Object.keys(p.f).forEach(function(k){ if(/2$/.test(k)&&p.modes[k.replace(/2$/,"")]) return; var el=$(id(k)); if(!el) return; var v=p.f[k];
+      if(p.modes[k]==="typed"&&v){ var tb=document.querySelector('[data-type="'+el.id+'"]'); if(tb) tb.click(); el.value=v; var c2=$(el.id+"2"); if(c2) c2.value=p.f[k+"2"]||""; }
+      else if(p.modes[k]==="scan"&&v) setScanned(el.id,{value:v});
+      else if(el.type==="checkbox") el.checked=!!v; else el.value=v;
+      if(el.tagName==="SELECT") el.dispatchEvent(new Event("change")); });
+    if(p.ph&&fs._setPhoto) fs._setPhoto(p.ph,false);
+    if(p.c&&fs._setC) fs._setC(p.c);
+    if(p.ex&&p.ex.length&&fs._drawX){ extras[i]=p.ex.slice(); fs._drawX(); }
+  });
+}
 function wireLogForm(){
   var $=function(id){return document.getElementById(id);};
   wireSite("lSite");
   addPart(partMode==="cons"?"cons":"asset");
-  $("addAsset").onclick=function(){ addPart("asset"); };
-  $("addCons").onclick=function(){ addPart("cons"); };
+  $("addAsset").onclick=function(){ addPart("asset"); saveDraftSoon(); };
+  $("addCons").onclick=function(){ addPart("cons"); saveDraftSoon(); };
+  var saved=null; try{ saved=JSON.parse(localStorage.getItem(draftKey())||"null"); }catch(e){}
+  if(saved&&hasContent(saved)){ try{ restoreDraft(saved); }catch(e){ console.warn("draft restore",e); } }
+  $("logForm").addEventListener("input",saveDraftSoon); $("logForm").addEventListener("change",saveDraftSoon);
+  $("logForm").addEventListener("click",function(e){ if(e.target.closest("[data-rm],.ksw button,[data-x]")) saveDraftSoon(); });
+  $("draftClear").onclick=function(){ clearDraft(); draftLast=""; render(); };
+  if(saved&&hasContent(saved)) saveDraftNow();
   $("logForm").addEventListener("submit",function(e){ e.preventDefault();
     var err=$("logErr"), show=function(m){ err.hidden=false; err.textContent=m; err.scrollIntoView({block:"center",behavior:"smooth"}); };
     var rs=resolveSite($("lSite").value), site=rs.site, tk=S($("lTicket").value).toUpperCase(), ticket=/^\d+$/.test(tk)?"INC"+tk:tk;
@@ -1741,7 +1793,7 @@ function wireLogForm(){
       var f=cl.f; f.as=asWho(); f.market=cur; f.site=site; f.ticket=ticket; f.group=group; f.alert=group&&k===calls.length?lines:null;
       return save(cl.fn,[token,f],cl.label).then(function(r){ last=r; return next(); }); };
     var hasCons=calls.some(function(x){return x.fn==="submitConsumable";}), hasAsset=calls.some(function(x){return x.fn==="submitRedTag";});
-    next().then(function(r){ tagFilter="open"; consFilter="open"; return load(true).then(function(){ render();
+    next().then(function(r){ clearDraft(); tagFilter="open"; consFilter="open"; return load(true).then(function(){ render();
         savedMsg(r,"Red tag created for "+site+(calls.length>1?" with "+calls.length+" parts":"")+"."+(hasCons?" Consumables installed and taken off "+title(myTruck()||MARKETS[cur].store)+".":""));
         var t=document.getElementById(hasAsset?"tagSec":"consSec"); if(t) t.scrollIntoView({behavior:"smooth"}); }); })
       .catch(function(e2){ if(isAuthErr(e2)) return signedOut("Sign in again to continue."); show((k>1?"Saved "+(k-1)+" of "+calls.length+". Part "+k+": ":"")+errText(e2)); btn.disabled=false; btn.textContent="Create red tag";
