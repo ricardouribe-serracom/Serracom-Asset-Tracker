@@ -1852,7 +1852,7 @@ function viewConsInventory(){
       '<label>Location<select id="ccLoc">'+locsFor(cur).filter(function(l){return l!=="SITE"&&l!=="TELLWORKS";}).map(function(l){return '<option value="'+esc(l)+'">'+esc(title(l))+'</option>';}).join("")+'</select></label>'+
       '<label>Count<input id="ccQty" type="number" inputmode="numeric" min="0" max="9999" value="0"></label></div>'+
       '<div id="ccErr" class="formerr" hidden></div><div class="actions"><button class="btn quiet" type="submit" id="ccBtn">Set count</button></div></form></section>':'')+
-    '<section id="cxStock" class="spares"></section>';
+    '<section id="cxStock" class="spares"></section><section id="cxHist" class="spares"></section>';
   wireReturnAll();
   var $=function(id){return document.getElementById(id);};
   $("cxItem").addEventListener("change",function(){ var c=data.cons.filter(function(x){return x.name===$("cxItem").value;})[0]; $("cxHint").textContent=c&&c.part?c.part:""; });
@@ -1871,7 +1871,22 @@ function viewConsInventory(){
     save("moveConsumable",[token,{as:asWho(),market:cur,item:item,qty:n,action:"COUNT",to:loc}],item+" count").then(function(r){ return load(true).then(function(){ render(); savedMsg(r,item+" at "+title(loc)+" set to "+n+"."); }); })
       .catch(function(e2){ if(isAuthErr(e2)) return signedOut("Sign in again to continue."); err.hidden=false; err.textContent=errText(e2); btn.disabled=false; btn.textContent="Set count"; });
   });
-  drawConsStock();
+  drawConsStock(); drawConsHist();
+}
+/** Stock in (new stock logged) vs used (installed at a site, mostly from red tags), per consumable, plus the entries. */
+var histFilter="all";
+function drawConsHist(){ var sec=document.getElementById("cxHist"); if(!sec) return;
+  var rows=(data[cur].stock||[]).filter(function(x){ return x.action==="NEW"||x.action==="INSTALL"; }), tot={};
+  rows.forEach(function(x){ var t=tot[x.item]=tot[x.item]||{inn:0,used:0}; if(x.action==="NEW") t.inn+=x.qty; else t.used+=x.qty; });
+  var names=Object.keys(tot).sort(), nIn=rows.filter(function(x){return x.action==="NEW";}).length, nUse=rows.length-nIn;
+  var list=rows.filter(function(x){ return histFilter==="all"||(histFilter==="in"?x.action==="NEW":x.action==="INSTALL"); }).slice().reverse().slice(0,80);
+  sec.innerHTML='<div class="sec-h"><h2>Stock in &amp; used</h2><p>New stock logged vs installed at sites (red tags)</p></div>'+
+    (names.length?'<div class="tbl-wrap"><table><thead><tr><th>Consumable</th><th>In</th><th>Used</th></tr></thead><tbody>'+names.map(function(n){ var t=tot[n];
+      return '<tr><td><span class="model">'+esc(n)+'</span></td><td>'+(t.inn||'<span class="zero">0</span>')+'</td><td>'+(t.used||'<span class="zero">0</span>')+'</td></tr>'; }).join("")+'</tbody></table></div>':'')+
+    '<div class="chips" id="histChips" style="margin:10px 0"><button type="button" class="chip" data-f="all" aria-pressed="'+(histFilter==="all")+'">All ('+rows.length+')</button><button type="button" class="chip" data-f="in" aria-pressed="'+(histFilter==="in")+'">Stock in ('+nIn+')</button><button type="button" class="chip" data-f="used" aria-pressed="'+(histFilter==="used")+'">Used ('+nUse+')</button></div>'+
+    '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th></th><th>Qty</th><th>Consumable</th><th>Site</th><th>By</th></tr></thead><tbody>'+(list.length?list.map(function(x){ var inn=x.action==="NEW";
+      return '<tr><td>'+(x.date?fmtDate(x.date):'')+'</td><td>'+(inn?'In':'Used')+'</td><td class="tot">'+(inn?'+':'−')+x.qty+'</td><td><span class="model">'+esc(x.item)+'</span></td><td class="mono">'+esc(inn?'':x.site)+'</td><td>'+esc(x.by||'')+'</td></tr>'; }).join(""):'<tr><td colspan="6" class="empty">Nothing yet.</td></tr>')+'</tbody></table></div>';
+  Array.prototype.forEach.call(sec.querySelectorAll("#histChips .chip"),function(b){ b.onclick=function(){ histFilter=b.dataset.f; drawConsHist(); }; });
 }
 function consTableHtml(m,onlyActive){
   var st=consStock(m), locs=[]; Object.keys(st).forEach(function(it){ Object.keys(st[it]).forEach(function(l){ if(st[it][l]&&locs.indexOf(l)<0) locs.push(l); }); });
