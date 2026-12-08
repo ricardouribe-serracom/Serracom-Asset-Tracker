@@ -937,6 +937,9 @@ function drawInv(){
     var canReport=isMgr&&r.status==="GOOD"&&r.loc!=="SITE"&&r.loc!=="TELLWORKS";
     return '<div class="row"><div class="main"><span class="model">'+esc(r.model)+'</span><span class="mono">'+esc(r.sn)+'</span>'+pill+'</div>'+
       '<div class="sub"><span>'+esc(where)+esc(movedLine(r))+'</span>'+(r.asset&&r.asset!=="NA"?'<span class="mono">'+esc(r.asset)+'</span>':"")+'</div>'+
+      (r.status!=="GOOD"?(function(){ var h=(data.chatOrders||[]).filter(function(o){ return o.ret&&o.serial&&o.serial===r.sn; });
+        return h.length? h.map(function(o){ return '<p class="tms"><span>TMS</span> <b class="mono">'+esc(o.tms)+'</b>'+(o.conf?' · Conf '+esc(o.conf):'')+(o.returned?' · returned '+esc(fmtDate(o.returned)):o.returnBy?' · return by '+esc(fmtDate(o.returnBy)):'')+'</p>'; }).join("")
+          : '<p class="tms wait">No TMS # yet</p>'; })():'')+
       (r.loc!=="SITE"&&r.loc!=="TELLWORKS"?'<div class="sub">'+(r.checked?'<span class="ck'+(daysAgo(r.checked)<=7?' ok':'')+'">✓ Checked '+esc(fmtDate(r.checked))+'</span>':'<span class="ck">Not checked yet</span>')+'</div>':'')+
       (isMgr?'<select class="move" data-sn="'+esc(r.sn)+'" data-row="'+r.row+'" aria-label="Move '+esc(r.sn)+'">'+(r.loc==="NO LOCATION"?'<option value="" selected>No location</option>':"")+locs.filter(function(l){return l!=="NO LOCATION";}).map(function(l){return '<option value="'+esc(l)+'"'+(l===r.loc?" selected":"")+'>'+esc(title(l))+'</option>';}).join("")+
         '<option value="__status">'+(r.status==="GOOD"?"Mark bad":"Mark good")+'</option><option value="__market">Move to '+other+' inventory</option></select>'
