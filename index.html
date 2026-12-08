@@ -102,6 +102,8 @@ td .lowtag{font-size:11px;background:var(--warn-soft);color:var(--warn);border-r
 .controls{display:grid;gap:10px}
 .search{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+.tms{margin:6px 0 2px;font-size:13px;padding:7px 10px;border-radius:8px;background:var(--chip)}.tms b{font-size:15px;letter-spacing:.3px}.tms.wait{color:var(--muted)}.tms .err,.tms.err{color:var(--crit)}
+.wot .main{flex-wrap:wrap}.wot .wid{font-weight:600}
 .pm{display:grid;grid-template-columns:1fr 1fr;background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:3px;gap:3px;margin:4px 0 14px}
 .pm button{border:0;border-radius:9px;padding:10px 6px;font-weight:700;font-size:14px;background:none;color:var(--muted);cursor:pointer}
 .pm button[aria-pressed="true"]{background:var(--brand);color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
@@ -165,7 +167,7 @@ td .lowtag{font-size:11px;background:var(--warn-soft);color:var(--warn);border-r
 
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);
   padding:6px var(--gut-r) calc(6px + env(safe-area-inset-bottom,0px)) var(--gut-l)}
-.tabs-in{max-width:880px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.tabs-in{max-width:880px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .tabs button{background:none;border:0;border-radius:10px;padding:6px 4px;display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;position:relative}
 .tabs button svg{width:22px;height:22px}
 .tabs button[aria-current="page"]{color:var(--head);background:var(--chip);box-shadow:inset 0 3px 0 var(--accent)}
@@ -314,6 +316,7 @@ body{padding-top:env(safe-area-inset-top,0px)}
     <button type="button" data-view="inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>Inventory</button>
     <button type="button" data-view="install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v12"/><path d="M8 21h8"/><path d="M9 21l3-12 3 12"/><circle cx="12" cy="7" r="1.6"/><path d="M8.5 3.5a5 5 0 0 0 0 7"/><path d="M15.5 3.5a5 5 0 0 1 0 7"/></svg>Install</button>
     <button type="button" data-view="tags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h13v18H8l-5-5V8z"/><circle cx="8.5" cy="12" r="1.6"/></svg>Red tags<span class="badge" id="openBadge" hidden></span></button>
+    <button type="button" data-view="tickets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Tickets</button>
   </div>
 </nav>
 <div id="toastHost"></div>
@@ -395,6 +398,8 @@ function errText(e){
   var m=String(e&&e.message||e||"");
   var after=function(k){ return m.split(k)[1].split(/["\n]/)[0]; };
   if(m.indexOf("MANAGERS_ONLY")>=0) return "Only managers can do that.";
+  if(m.indexOf("NOT_ORDERED")>=0) return "That order isn't marked submitted yet.";
+  if(m.indexOf("ALREADY_CLOSED")>=0) return "That one is already closed out. Refresh to see it.";
   if(m.indexOf("NOT_ON_TEAM")>=0) return "That email isn't on the team list. Ask a manager to add you on the Team tab.";
   if(m.indexOf("BAD_EMAIL")>=0) return "Enter your full work email.";
   if(m.indexOf("WAIT")>=0&&m.indexOf("lock")<0) return "A code was just sent. Wait a minute before asking for another.";
@@ -442,6 +447,16 @@ function build(r){
   if(r.settings&&r.settings.length>1){ var sh=r.settings[0].map(H), mi=hidx(sh,["MODEL"]), am=hidx(sh,["AU RESTING STOCK","AU MIN SPARES"]), hm=hidx(sh,["HN RESTING STOCK","HN MIN SPARES"]);
     out.targets={AU:{total:0,models:{}},HN:{total:0,models:{}}};
     r.settings.slice(1).forEach(function(x){ var md=H(x[mi]); if(!md) return; [["AU",am],["HN",hm]].forEach(function(p){ var n=parseInt(x[p[1]],10); if(isNaN(n)) return; if(/^ALL MODELS/.test(md)) out.targets[p[0]].total=n; else out.targets[p[0]].models[md]=n; }); }); }
+  out.chatOrders=[];
+  if(r.chatOrders&&r.chatOrders.length>1){ var oh=r.chatOrders[0].map(H), oi=function(n){ return hidx(oh,[n]); };
+    r.chatOrders.slice(1).forEach(function(x){ var tms=H(x[oi("TMS #")]); if(!/^TMS\d+/.test(tms)) return;
+      out.chatOrders.push({tms:tms,conf:S(x[oi("CONF #")]),market:H(x[oi("MARKET")]),site:SN(x[oi("SITE ID")]),inc:H(x[oi("INC #")]),desc:S(x[oi("DESCRIPTION")]),ret:H(x[oi("RETURN")])==="YES",
+        asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")])}); }); }
+  out.wot=[];
+  if(r.wot&&r.wot.length>1){ var wh=r.wot[0].map(H), wi=function(n){ return hidx(wh,[n]); };
+    r.wot.slice(1).forEach(function(x){ var id=H(x[wi("WOT #")]); if(!id) return;
+      out.wot.push({id:id,market:H(x[wi("MARKET")]),site:SN(x[wi("SITE ID")]),inc:H(x[wi("INC #")]),short:S(x[wi("SHORT DESCRIPTION")]),template:S(x[wi("TEMPLATE")]),to:S(x[wi("ASSIGNED TO")]),event:S(x[wi("LAST UPDATE")]),received:toDate(x[wi("RECEIVED")]),updated:toDate(x[wi("UPDATED")])}); });
+    out.wot.sort(function(a,b){ return (b.received||0)-(a.received||0); }); }
   out.extraPhotos=!!r.extraPhotos;
   out.cons=[];
   if(r.consList&&r.consList.length>1){ var ch2=r.consList[0].map(H), cn2=hidx(ch2,["NAME"]), cc2=hidx(ch2,["CATEGORY"]), cp2=hidx(ch2,["PART NAME"]), ct2=hidx(ch2,["TECHNOLOGIES"]), ca2=hidx(ch2,["AU RESTING STOCK"]), ch3=hidx(ch2,["HN RESTING STOCK"]);
@@ -487,7 +502,7 @@ function buildMarket(m,t){
     var k={ts:hidx(g,["TIMESTAMP"]),md:hidx(g,["RADIO"]),site:hidx(g,["SITE ID"]),inc:hidx(g,["INC #","INC # / TT NUMBER"]),bad:hidx(g,["SERIAL NUMBER OR ASSET IF NO SN","SERIAL NUMBER"]),rs:hidx(g,["FAILURE REASON"]),st:hidx(g,["STATUS"]),
       p1:hidx(g,["SERIAL NUMBER PICTURE OR ASSET IF NO SN","SERIAL NUMBER PICTURE"]),p3:hidx(g,["ASSET NUMBER PICTURE"]),by:hidx(g,["EMAIL ADDRESS"]),nw:hidx(g,["NEW RADIO SN INSTALLED"]),p2:hidx(g,["NEW RADIO SN INSTALLED PICTURE"]),
       nt:g.findIndex(function(x){return x.indexOf("ALARM NOTES")===0;}), as:hidx(g,["ASSET NUMBER"]), sec:hidx(g,["SECTOR"]), grp:hidx(g,["GROUP ID"]),ex:hidx(g,["EXTRA PHOTOS"])};
-    var bad=t.bad||[], bh=(bad[0]||[]).map(H), bsn=hidx(bh,["SERIAL NUMBER"]), box=hidx(bh,["CHAT ORDER SUBMITTED?"]), bon=hidx(bh,["ORDERED ON"]), brc=hidx(bh,["REPLACEMENT RECEIVED"]), brs=hidx(bh,["RECEIVED SN"]);
+    var bad=t.bad||[], bh=(bad[0]||[]).map(H), bsn=hidx(bh,["SERIAL NUMBER"]), box=hidx(bh,["CHAT ORDER SUBMITTED?"]), bon=hidx(bh,["ORDERED ON"]), brc=hidx(bh,["REPLACEMENT RECEIVED"]), brs=hidx(bh,["RECEIVED SN"]), bro=hidx(bh,["RETURNED ON"]), brb=hidx(bh,["RETURNED BY"]), brt=hidx(bh,["RETURN TMS #"]);
     var used={};
     res.tags=t.tags.slice(1).map(function(x,i){
       var d=toDate(x[k.ts]), b=SN(x[k.bad]), site=S(x[k.site]);
@@ -497,11 +512,12 @@ function buildMarket(m,t){
       else if(box>=0){ for(var j=1;j<bad.length;j++){ if(!used[j+1]&&SN(bad[j][bsn])===b){ br=bad[j]; used[j+1]=1; break; } } }
       if(br) ordered=br[box]===true;
       var orderedOn=br&&bon>=0?toDate(br[bon]):null, received=br&&brc>=0?toDate(br[brc]):null, receivedSn=br&&brs>=0?SN(br[brs]):"";
+      var closed=br&&bro>=0?toDate(br[bro]):null, closedBy=br&&brb>=0?S(br[brb]):"", closedTms=br&&brt>=0?H(br[brt]):"";
       var inc=S(x[k.inc]).toUpperCase().replace(/_+$/,"");
       var photos=[[x[k.p1],"Pulled radio"],[x[k.p2],"New radio"],[x[k.p3],"Asset tag"]].filter(function(p){return /^https:\/\//.test(S(p[0]));}).map(function(p){return {url:S(p[0]),label:p[1]};});
       if(k.ex>=0) S(x[k.ex]).split(/\s+/).filter(function(u){return /^https:\/\//.test(u);}).forEach(function(u,n){ photos.push({url:u,label:"Extra "+(n+1)}); });
       return {row:row,date:d,siteRaw:site,site:normSite(site,m),model:H(x[k.md]),ticket:/^\d+$/.test(inc)?"INC"+inc:inc,badSn:b,reason:S(x[k.rs]),notes:k.nt>=0?S(x[k.nt]):"",
-        by:nameOf(x[k.by]),newSn:SN(x[k.nw]),asset:k.as>=0?SN(x[k.as]):"",sector:k.sec>=0?H(x[k.sec]):"",group:k.grp>=0?S(x[k.grp]):"",photos:photos,ordered:ordered,orderedOn:orderedOn,received:received,receivedSn:receivedSn};
+        by:nameOf(x[k.by]),newSn:SN(x[k.nw]),asset:k.as>=0?SN(x[k.as]):"",sector:k.sec>=0?H(x[k.sec]):"",group:k.grp>=0?S(x[k.grp]):"",photos:photos,ordered:ordered,orderedOn:orderedOn,received:received,receivedSn:receivedSn,closed:closed,closedBy:closedBy,closedTms:closedTms};
     }).filter(Boolean).sort(function(a,b){return b.date-a.date;});
   }
   return res;
@@ -514,6 +530,10 @@ function flags(m){
   (inv||[]).forEach(function(r){ bySn[r.sn]=r; });
   var open=tg.filter(function(t){return t.ordered===false;});
   if(open.length&&isMgr){ var o=open[open.length-1]; out.push({crit:true,title:open.length+(open.length>1?" swaps still need":" swap still needs")+" a replacement order",detail:"Oldest is "+o.site+" from "+fmtDate(o.date)+(isMgr?". Tap Mark order submitted on the Red tags tab once it's in.":". A manager marks it submitted once it's ordered.")}); }
+  var late=tg.filter(function(t){ return tagState(t)==="ordered"&&chatFor(t).some(function(o){ return o.returnBy&&o.returnBy<new Date(); }); });
+  if(late.length) out.push({crit:true,title:plural(late.length,"bad radio")+" past the 10-day return",detail:late.slice(0,5).map(function(t){ return t.badSn+" ("+t.site+", "+chatFor(t)[0].tms+")"; }).join(", ")+". Drop them off, then tap Returned & closed out on the Red tags tab."});
+  var dupO=(data.chatOrders||[]).filter(function(o){ return o.dup&&o.ret&&(o.market===m||!o.market)&&!o.returned; });
+  if(dupO.length) out.push({crit:true,title:"Serial on more than one CHAT order",detail:dupO.slice(0,5).map(function(o){ return o.serial+" on "+o.tms+" ("+o.dup.replace(/^Also on /,"also ")+")"; }).join("; ")+". Check with T-Mobile before returning."});
   var missing=tg.filter(function(t){return t.ordered===null;});
   if(missing.length) out.push({crit:false,title:missing.length+" red tag"+(missing.length>1?"s aren't":" isn't")+" on the Bad Radios list",detail:missing.slice(0,4).map(function(t){return t.badSn+" at "+t.site;}).join(", ")});
   var g={}; tg.forEach(function(t){ var v=t.badSn; if(v&&v.length>=8&&!/^(N\/?A|NONE)$/.test(v)) (g[v]=g[v]||[]).push(t); });
@@ -599,6 +619,7 @@ function onData(){ updateBadge(); chrome();
   if(curView==="inventory"&&document.getElementById("xfForm")){ drawInv(); drawCheck(); refreshLive(); return; }
   if(curView==="install"&&document.getElementById("inForm")){ drawInstalled(); refreshLive(); return; }
   if(curView==="tags"&&document.getElementById("logForm")){ drawTags(); refreshLive(); return; }
+  if(curView==="tickets"&&document.getElementById("wotSec")){ drawWot(); refreshLive(); return; }
   if(curView==="tags"&&document.getElementById("consForm")){ drawCons(); refreshLive(); return; }
   if(curView==="inventory"&&document.getElementById("cxForm")){ drawConsStock(); refreshLive(); return; }
   if(curView==="install"&&document.getElementById("ciForm")){ drawConsInstalled(); refreshLive(); return; }
@@ -1043,7 +1064,25 @@ function drawInstalledList(){
 
 /* red tags */
 var tagFilter="open";
-function tagState(t){ return t.ordered===false?"open" : t.ordered===true?"ordered" : "other"; }
+function tagState(t){ return t.ordered===false?"open" : t.ordered===true?(t.closed?"closed":"ordered") : "other"; }
+/** CHAT confirmation lines (returnable) for a red tag: matched by serial, else by ticket + site + model. */
+function chatFor(t){ var co=data.chatOrders||[];
+  var hit=co.filter(function(o){ return o.ret&&o.serial&&o.serial===t.badSn; });
+  if(!hit.length) hit=co.filter(function(o){ return o.ret&&!o.serial&&o.inc&&o.inc===t.ticket&&(!o.site||o.site===t.site)&&(!t.model||o.desc.toUpperCase().indexOf(t.model)>=0); });
+  if(!hit.length&&t.closedTms) hit=co.filter(function(o){ return o.tms===t.closedTms; });
+  return hit; }
+function tmsHtml(t){ var s=tagState(t); if(s!=="ordered"&&s!=="closed") return "";
+  var h=chatFor(t);
+  if(!h.length) return s==="closed"? (t.closedTms?'<p class="tms"><span>TMS</span> <b class="mono">'+esc(t.closedTms)+'</b></p>':'') : '<p class="tms wait">TMS # not in yet. It shows here when the CHAT confirmation email comes in.</p>';
+  var now=new Date();
+  return h.map(function(o){ var late=s==="ordered"&&o.returnBy&&o.returnBy<now;
+    return '<p class="tms"><span>TMS</span> <b class="mono">'+esc(o.tms)+'</b>'+(o.conf?' · Conf '+esc(o.conf):'')+(s==="ordered"&&o.returnBy?' · <span class="'+(late?'err':'')+'">'+(late?'return was due ':'return by ')+esc(fmtDate(o.returnBy))+'</span>':'')+
+      (o.dup?'<br><span class="err">Serial '+esc(o.serial)+' is also on '+esc(o.dup.replace(/^Also on /,''))+'</span>':'')+'</p>'; }).join("")+
+    (h.length>1?'<p class="tms err">This radio is on '+h.length+' CHAT orders. Check which TMS to use before closing out.</p>':''); }
+function closeBtn(t){ var s=tagState(t);
+  if(s==="ordered") return '<button class="btn red sm" type="button" data-close="'+t.row+'" data-val="1">Returned &amp; closed out</button>';
+  if(s==="closed"&&isMgr) return '<button class="btn quiet sm" type="button" data-close="'+t.row+'" data-val="0">Undo close out</button>';
+  return ''; }
 function viewTags(){
   photos={};
   app.innerHTML=liveLine()+logFormHtml()+'<section id="tagSec"></section><section id="consSec"></section>';
@@ -1051,19 +1090,25 @@ function viewTags(){
   drawTags(); wireConsList();
   document.getElementById("tagSec").addEventListener("click",function(e){
     var ch=e.target.closest(".chip"); if(ch){ tagFilter=ch.dataset.f; drawTags(); return; }
+    var cb=e.target.closest("[data-close]");
+    if(cb){ var tc=data[cur].tags.filter(function(x){return String(x.row)===cb.dataset.close;})[0]; if(!tc) return; var cv=cb.dataset.val==="1", hit=chatFor(tc), tms=cv?(hit[0]?hit[0].tms:""):"";
+      cb.disabled=true; cb.textContent="Saving…";
+      run("closeOut",token,cur,tc.row,tc.badSn,cv,tms,asWho()).then(function(){ toast(cv?tc.badSn+" returned and closed out"+(tms?" on "+tms:"")+". Moved to Tellworks":"Close out undone. "+tc.badSn+" is back on pending return"); return load(true); })
+        .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); cb.disabled=false; cb.innerHTML=cv?"Returned &amp; closed out":"Undo close out"; });
+      return; }
     var o=e.target.closest("[data-order]"); if(!o) return;
     var t=data[cur].tags.filter(function(x){return String(x.row)===o.dataset.order;})[0]; if(!t) return; var val=o.dataset.val==="1"; o.disabled=true; o.textContent="Saving…";
-    run("setOrdered",token,cur,t.row,t.badSn,val).then(function(){ toast(val?"Order submitted for "+t.site+". "+t.badSn+" moved to Tellworks":t.site+" moved back to open"); return load(true); })
+    run("setOrdered",token,cur,t.row,t.badSn,val).then(function(){ toast(val?"Order submitted for "+t.site+". It's on Pending return now":t.site+" moved back to Needs order"); return load(true); })
       .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); o.disabled=false; o.textContent=val?"Mark order submitted":"Undo"; });
   });
 }
 function drawTags(){
   var sec=document.getElementById("tagSec"); if(!sec) return;
-  var tg=data[cur].tags, n={open:0,ordered:0}; tg.forEach(function(t){ var s=tagState(t); if(n[s]!=null) n[s]++; });
+  var tg=data[cur].tags, n={open:0,ordered:0,closed:0}; tg.forEach(function(t){ var s=tagState(t); if(n[s]!=null) n[s]++; });
   if(tagFilter!=="all"&&!n[tagFilter]) tagFilter=n.open?"open":"all";
   var list=tg.filter(function(t){return tagFilter==="all"||tagState(t)===tagFilter;});
   sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' red tags</h2><p>'+plural(tg.length,'tag')+'</p></div>'+
-    '<div class="chips" id="tagChips"><button type="button" class="chip" data-f="open" aria-pressed="'+(tagFilter==="open")+'">Needs order ('+n.open+')</button><button type="button" class="chip" data-f="ordered" aria-pressed="'+(tagFilter==="ordered")+'">Order submitted ('+n.ordered+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(tagFilter==="all")+'">All</button></div>'+
+    '<div class="chips" id="tagChips"><button type="button" class="chip" data-f="open" aria-pressed="'+(tagFilter==="open")+'">Needs order ('+n.open+')</button><button type="button" class="chip" data-f="ordered" aria-pressed="'+(tagFilter==="ordered")+'">Pending return ('+n.ordered+')</button><button type="button" class="chip" data-f="closed" aria-pressed="'+(tagFilter==="closed")+'">Closed out ('+n.closed+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(tagFilter==="all")+'">All</button></div>'+
     '<div class="tags" id="tagList">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : '<div class="empty">'+(tg.length?'Nothing here right now.':'No red tags yet. Log the first one above.')+'</div>')+'</div>'+
     chatExportHtml(n.open);
   var ce=document.getElementById("chatExport"); if(ce) ce.onclick=exportChat;
@@ -1099,13 +1144,14 @@ function exportChat(){
 function tagCard(t){
   var ph=t.photos.map(function(p){return '<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' photo</a>';}).join("");
   var s=tagState(t), status=
-      s==="ordered"? '<span class="pill good">Order submitted'+(t.orderedOn?' '+esc(fmtDate(t.orderedOn)):'')+'</span>'+(isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo</button>':'')
+      s==="closed"? '<span class="pill good">Returned &amp; closed out'+(t.closed?' '+esc(fmtDate(t.closed)):'')+(t.closedBy?' · '+esc(nameOf(t.closedBy.split(" ")[0])):'')+'</span>'+closeBtn(t)
+    : s==="ordered"? '<span class="pill warn">Pending return'+(t.orderedOn?' · ordered '+esc(fmtDate(t.orderedOn)):'')+'</span>'+closeBtn(t)+(isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'')
     : s==="open"? '<span class="pill bad">Order not submitted</span>'+(isMgr?'<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>':'')
     : '<span class="pill warn">Not on Bad Radios list</span>';
   var inst=(data[cur].inv||[]).filter(function(r){ return r.loc==="SITE"&&r.site===t.site; });
-  return '<article class="tag'+(s==="ordered"?" done":"")+'"><div class="t1"><span class="site">'+esc(t.site)+'</span>'+(t.model?'<span class="model">'+esc(t.model)+'</span>':"")+'<span class="date">'+fmtDate(t.date)+(t.by?" · "+esc(t.by):"")+'</span></div>'+
+  return '<article class="tag'+(s==="closed"?" done":"")+'"><div class="t1"><span class="site">'+esc(t.site)+'</span>'+(t.model?'<span class="model">'+esc(t.model)+'</span>':"")+'<span class="date">'+fmtDate(t.date)+(t.by?" · "+esc(t.by):"")+'</span></div>'+
     '<dl><dt>Pulled</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
-    (t.sector?'<dt>Sector</dt><dd>'+esc(title(t.sector))+'</dd>':'')+'<dt>Reason</dt><dd>'+esc(t.reason||"Not given")+(t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase()?" · "+esc(t.notes):"")+'</dd><dt>Ticket</dt><dd class="mono">'+esc(t.ticket||"None")+'</dd></dl>'+
+    (t.sector?'<dt>Sector</dt><dd>'+esc(title(t.sector))+'</dd>':'')+'<dt>Reason</dt><dd>'+esc(t.reason||"Not given")+(t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase()?" · "+esc(t.notes):"")+'</dd><dt>Ticket</dt><dd class="mono">'+esc(t.ticket||"None")+'</dd></dl>'+tmsHtml(t)+
     '<div class="t3">'+status+ph+'</div></article>';
 }
 
@@ -1113,16 +1159,16 @@ function tagCard(t){
 function groupBy(list,keyOf){ var out=[], at={}; list.forEach(function(x){ var k=keyOf(x); if(k&&at[k]!=null){ out[at[k]].push(x); return; } if(k) at[k]=out.length; out.push([x]); }); return out; }
 /** One card per site for a red tag with several parts: each part keeps its own status and order button. */
 function groupTagCard(g){
-  g=g.slice().sort(function(a,b){return a.row-b.row;}); var t0=g[0], open=g.filter(function(t){return tagState(t)==="open";}).length;
+  g=g.slice().sort(function(a,b){return a.row-b.row;}); var t0=g[0], open=g.filter(function(t){return tagState(t)==="open";}).length, pend=g.filter(function(t){return tagState(t)==="ordered";}).length;
   var rows=g.map(function(t){ var s=tagState(t);
-    var st= s==="ordered"? '<span class="pill good">Submitted</span>' : s==="open"? '<span class="pill bad">Needs order</span>' : '<span class="pill warn">Not on Bad Radios list</span>';
-    var btn= !isMgr? '' : s==="ordered"? '<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo</button>' : s==="open"? '<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>' : '';
+    var st= s==="closed"? '<span class="pill good">Closed out</span>' : s==="ordered"? '<span class="pill warn">Pending return</span>' : s==="open"? '<span class="pill bad">Needs order</span>' : '<span class="pill warn">Not on Bad Radios list</span>';
+    var btn= s==="ordered"||s==="closed"? closeBtn(t)+(s==="ordered"&&isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'') : !isMgr? '' : s==="open"? '<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>' : '';
     var ph=t.photos.map(function(p){return '<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' photo</a>';}).join(" · ");
     return '<div class="gp"><div class="gp1"><span><b>'+esc(t.model||"?")+'</b> <span class="mono">'+esc(t.badSn)+'</span></span>'+st+'</div>'+
-      '<div class="gp2"><span>'+(t.sector?esc(title(t.sector))+' · ':'')+esc(t.reason||"Not given")+'</span>'+btn+'</div>'+
+      '<div class="gp2"><span>'+(t.sector?esc(title(t.sector))+' · ':'')+esc(t.reason||"Not given")+'</span><span>'+btn+'</span></div>'+tmsHtml(t)+
       ((t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase())||ph||(t.asset&&t.asset!=="NA")?'<details><summary>Notes and photos</summary><p>'+(t.asset&&t.asset!=="NA"?'Asset <span class="mono">'+esc(t.asset)+'</span>. ':'')+esc(t.notes||"")+'</p>'+(ph?'<p>'+ph+'</p>':'')+'</details>':'')+'</div>'; }).join("");
-  return '<article class="tag'+(open?'':' done')+'"><div class="t1"><span class="site">'+esc(t0.site)+'</span><span class="model">'+g.length+' parts</span><span class="date">'+fmtDate(t0.date)+(t0.by?" · "+esc(t0.by):"")+'</span></div>'+
-    '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':' · all submitted')+'</p>'+rows+'</article>';
+  return '<article class="tag'+(open||pend?'':' done')+'"><div class="t1"><span class="site">'+esc(t0.site)+'</span><span class="model">'+g.length+' parts</span><span class="date">'+fmtDate(t0.date)+(t0.by?" · "+esc(t0.by):"")+'</span></div>'+
+    '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':pend?' · '+pend+' pending return':' · all closed out')+'</p>'+rows+'</article>';
 }
 
 /* ---------- slanted 1D barcodes (e.g. pink T-Mobile asset tags, Code 128) ---------- */
@@ -1814,7 +1860,38 @@ function withParts(asset,cons){ return function(){ (partMode==="cons"?cons:asset
   var tg='<div class="pm" role="group" aria-label="Part type"><button type="button" data-pm="asset" aria-pressed="'+(partMode==="asset")+'">Asseted Parts</button><button type="button" data-pm="cons" aria-pressed="'+(partMode==="cons")+'">Consumables</button></div>';
   var live=document.getElementById("live"); if(live) live.insertAdjacentHTML("afterend",tg); else app.insertAdjacentHTML("afterbegin",tg);
   [].forEach.call(app.querySelectorAll(".pm button"),function(b){ b.onclick=function(){ if(partMode===b.dataset.pm) return; partMode=b.dataset.pm; try{ localStorage.setItem("rtt.partMode",partMode); }catch(e){} render(); scrollTo(0,0); }; }); }; }
-var VIEWS={dashboard:viewDashboard,inventory:withParts(viewInventory,viewConsInventory),install:viewInstall,tags:viewTags};
+/* WOT tickets from the T-Mobile ServiceNow emails */
+var wotQuery="", wotFilter="new";
+function wotFor(m){ var other=m==="AU"?"HN":"AU", ids={}; (data.sites[other]||[]).forEach(function(x){ ids[x.id]=1; });
+  return (data.wot||[]).filter(function(w){ return w.market? w.market===m : !ids[w.site]; }); }
+function tagForInc(m,inc){ return inc? data[m].tags.filter(function(t){ return t.ticket===inc; }) : []; }
+function viewTickets(){
+  app.innerHTML=liveLine()+'<section id="wotSec"></section>';
+  drawWot();
+  document.getElementById("wotSec").addEventListener("click",function(e){ var ch=e.target.closest(".chip"); if(ch){ wotFilter=ch.dataset.f; drawWot(); } });
+  document.getElementById("wotSec").addEventListener("input",function(e){ if(e.target.id!=="wotQ") return; wotQuery=e.target.value; drawWotList(); });
+}
+function drawWot(){
+  var sec=document.getElementById("wotSec"); if(!sec) return;
+  var focused=document.activeElement&&document.activeElement.id==="wotQ", all=wotFor(cur), nNew=all.filter(function(w){ return !tagForInc(cur,w.inc).length; }).length;
+  sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' WOT tickets</h2><p>'+plural(all.length,"ticket")+' from ServiceNow emails</p></div>'+
+    '<div class="chips"><button type="button" class="chip" data-f="new" aria-pressed="'+(wotFilter==="new")+'">No red tag yet ('+nNew+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(wotFilter==="all")+'">All</button></div>'+
+    '<input class="search mono" id="wotQ" type="text" placeholder="Search WOT, INC, site or name" aria-label="Search tickets" value="'+esc(wotQuery)+'" autocomplete="off" autocapitalize="characters" style="margin:10px 0">'+
+    '<div class="list" id="wotList"></div>';
+  drawWotList();
+  if(focused){ var q=document.getElementById("wotQ"); q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
+}
+function drawWotList(){
+  var el=document.getElementById("wotList"); if(!el) return; var q=H(wotQuery).replace(/\s+/g,"");
+  var list=wotFor(cur).filter(function(w){ if(wotFilter==="new"&&tagForInc(cur,w.inc).length) return false;
+    return !q||(w.id+w.inc+w.site+H(w.to).replace(/\s+/g,"")+H(w.short).replace(/\s+/g,"")).indexOf(q)>=0; }).slice(0,300);
+  el.innerHTML=list.length? list.map(function(w){ var tg=tagForInc(cur,w.inc);
+    return '<div class="row wot"><div class="main"><span class="wid mono">'+esc(w.id)+'</span><span class="site-id">'+esc(w.site||"No site")+'</span><span class="mono">'+esc(w.inc||"")+'</span></div>'+
+      '<div class="sub"><span>'+esc(w.short||w.template||"")+(w.to?' · '+esc(w.to):'')+'</span><span>'+(w.received?esc(fmtDate(w.received)):'')+'</span></div>'+
+      '<div class="sub">'+(tg.length?'<span class="pill good">Red tag logged · '+esc(tg.map(function(t){return t.model||t.badSn;}).join(", "))+'</span>':'<span class="pill bad">No red tag yet</span>')+(w.event&&!/assigned/i.test(w.event)?'<span>'+esc(w.event)+'</span>':'')+'</div></div>'; }).join("")
+    : '<div class="empty">'+(q?'No tickets match.':wotFilter==="new"?'Every ticket has a red tag.':'No WOT tickets yet. They show up here as the emails come in.')+'</div>';
+}
+var VIEWS={dashboard:viewDashboard,inventory:withParts(viewInventory,viewConsInventory),install:viewInstall,tags:viewTags,tickets:viewTickets};
 /* ---------- consumable stock (counted, no serials) ---------- */
 function consOptions(sel){ var cats={}, order=[]; data.cons.forEach(function(c){ if(!cats[c.cat]){ cats[c.cat]=[]; order.push(c.cat); } cats[c.cat].push(c); });
   return order.map(function(k){ return '<optgroup label="'+esc(k)+'">'+cats[k].map(function(c){ return '<option value="'+esc(c.name)+'"'+(c.name===sel?' selected':'')+'>'+esc(c.name)+'</option>'; }).join("")+'</optgroup>'; }).join(""); }

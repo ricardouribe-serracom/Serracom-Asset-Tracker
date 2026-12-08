@@ -26,7 +26,7 @@ var PHOTO_FOLDER = 'Serracom Inventory Tracker Photos';
 var INV_HEADERS = ['STATUS', 'RADIO', 'NOTES', 'LOCATION', 'SERIAL NUMBER', 'SCANNED SN', 'ASSET NUMBER', 'SCANNED ASSET', 'DATE OF SCAN', 'PRODUCT CODE', 'LAST MOVED BY', 'LAST MOVED'];
 var MOVE_HEADERS = ['Timestamp', 'Transfer Location', 'Serial Number', 'Serial Number Picture', 'Asset Number', 'Asset Number Picture', 'Notes', 'Site ID if Installed', 'Radio Name', 'RADIO', 'MOVED BY'];
 var SESSION_DAYS = 120;
-var APP_VERSION = '2026-11-19';
+var APP_VERSION = '2026-12-07';
 var SETTINGS_TAB = 'Settings';
 var SITES_TAB = 'Sites';
 var SITE_AREAS = { AU: 'Austin', CC: 'Corpus', SA: 'San Antonio', TK: 'Waco', WA: 'Waco', DA: 'Dallas' };
@@ -69,7 +69,9 @@ var API_FNS = {
   submitConsumable: function (a) { return submitConsumable(a[0], a[1]); },
   moveConsumable: function (a) { return moveConsumable(a[0], a[1]); },
   returnAll: function (a) { return returnAll(a[0], a[1]); },
-  setConsOrdered: function (a) { return setConsOrdered(a[0], a[1], a[2], a[3]); }
+  setConsOrdered: function (a) { return setConsOrdered(a[0], a[1], a[2], a[3]); },
+  closeOut: function (a) { return closeOut(a[0], a[1], a[2], a[3], a[4], a[5], a[6]); },
+  ingestMail: function (a) { return ingestMail(a[0], a[1]); }
 };
 /* Where the phone was when the lead saved (if they allowed location). Set per request by api(). */
 var GPS_ = null;
@@ -217,7 +219,7 @@ function getData(token, sitesKey) {
   addNewModels_(ss);
   migrateAntennas_(ss);
   var out = { user: user, team: readTeam_(ss).map(function (m) { return { email: m.email, name: m.name, truck: m.truck, market: m.market, role: m.role }; }),
-    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
+    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), wot: readTab_(ss, WOT_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
   Object.keys(MARKETS).forEach(function (m) {
     var c = MARKETS[m];
     out.markets[m] = { tags: readTab_(ss, c.tags), bad: readTab_(ss, c.bad), inv: readTab_(ss, c.inv), cons: readTab_(ss, c.cons), stock: readTab_(ss, c.stock) };
@@ -607,17 +609,20 @@ function setOrdered(token, market, tagRow, badSn, value) {
     b.sh.getRange(b.r, b.boxCol).setValue(!!value);
     b.sh.getRange(b.r, ensureCol_(b.sh, 'ORDER MARKED BY')).setValue(value ? user.email + ' · ' + stamp_(ss) : '');
     if (value) b.sh.getRange(b.r, ensureCol_(b.sh, 'ORDERED ON')).setValue(new Date());
-    var moved = orderToTellworks_(ss, user, c, b, badSn, !!value);
+    // the radio stays with the lead until it's dropped off (Returned & closed out). Undo still puts back
+    // a radio that an older version of the app sent to Tellworks on submit.
+    if (!value && String(b.sh.getRange(b.r, ensureCol_(b.sh, 'RETURNED ON')).getValue()).trim()) throw new Error('ALREADY_CLOSED');
+    var moved = value ? '' : orderToTellworks_(ss, user, c, b, badSn, false, 'Order undone');
     return JSON.stringify({ ok: true, row: b.r, moved: moved });
   } finally {
     lock.releaseLock();
   }
 }
 /**
- * Order submitted: the pulled radio goes to Tellworks. Undo puts it back where it was.
+ * Returned & closed out: the pulled radio goes to Tellworks. Undo puts it back where it was.
  * Where it was is kept in the PRE-TELLWORKS LOCATION column on the Bad Radios tab.
  */
-function orderToTellworks_(ss, user, c, b, badSn, value) {
+function orderToTellworks_(ss, user, c, b, badSn, value, why) {
   var sh = ss.getSheetByName(c.inv);
   if (!sh) return '';
   var col = function (n) { return invCol_(sh, n); }, r = findSerialRow_(sh, badSn, col('SERIAL NUMBER') - 1);
@@ -630,7 +635,7 @@ function orderToTellworks_(ss, user, c, b, badSn, value) {
     sh.getRange(r, col('LOCATION')).setValue('TELLWORKS');
     sh.getRange(r, col('SHIPPED')).setValue(new Date());
     stampRow_(sh, r, user);
-    logMove_(ss, c, { loc: 'TELLWORKS', sn: norm_(badSn), model: model, by: byLine_(user), notes: 'Order submitted, sent to Tellworks' + (loc ? ', was ' + loc : '') });
+    logMove_(ss, c, { loc: 'TELLWORKS', sn: norm_(badSn), model: model, by: byLine_(user), notes: (why || 'Sent to Tellworks') + (loc ? ', was ' + loc : '') });
     return 'TELLWORKS';
   }
   var prev = String(b.sh.getRange(b.r, prevCol).getValue()).trim();
@@ -639,7 +644,7 @@ function orderToTellworks_(ss, user, c, b, badSn, value) {
   sh.getRange(r, col('SHIPPED')).setValue('');
   b.sh.getRange(b.r, prevCol).setValue('');
   stampRow_(sh, r, user);
-  logMove_(ss, c, { loc: prev, sn: norm_(badSn), model: model, by: byLine_(user), notes: 'Order undone, moved back from Tellworks' });
+  logMove_(ss, c, { loc: prev, sn: norm_(badSn), model: model, by: byLine_(user), notes: (why || 'Undone') + ', moved back from Tellworks' });
   return prev;
 }
 /** The replacement arrived: adds it to inventory and closes out the order. */
