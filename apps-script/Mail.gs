@@ -28,6 +28,10 @@ function ingestMail(key, items) {
   try {
     [].concat(items || []).slice(0, 60).forEach(function (m) {
       var subj = String(m.subject || ''), from = String(m.from || '').toLowerCase();
+      // forwarded by hand from a serracom.com mailbox: use the original sender in the quoted header
+      if (/@serracom\.com/.test(from)) { var fh = String(m.text || cleanCell_(String(m.html || ''))).match(/From:\s*[^\n]*?([\w.+-]+@(?:t-mobile\.com|service-now\.com))/i); if (fh) { from = fh[1].toLowerCase();
+        var sent = String(m.text || cleanCell_(String(m.html || ''))).match(/Sent:\s*(?:\w+,\s*)?([A-Za-z]+ \d{1,2}, \d{4},? \d{1,2}:\d{2}\s*[AP]M)/i);
+        if (sent) { var d = new Date(sent[1].replace(',', '').replace(/,(?=\s*\d{1,2}:)/, '')); if (!isNaN(d)) m.date = d.toISOString(); } } }
       if (/work order task\s+WOT\d+/i.test(subj)) { out.wot += saveWot_(ss, m) ? 1 : 0; return; }
       // T-Mobile confirmations: subjects vary ("… CHAT Order …", "… Return Replace order for Weekend Coverage …")
       if (/t-mobile\.com/.test(from) && /TMS\d{5,}/.test(String(m.html || '') + String(m.text || '')) && /order\s*#/i.test(String(m.html || '') + String(m.text || ''))) {
@@ -159,6 +163,8 @@ function parseWot_(m) {
   var t = String(m.text || '') || cleanCell_(String(m.html || '').replace(/<\/(td|th|tr|p|div)>|<br\s*\/?>/gi, '\n'));
   var get = function (label) { var r = t.match(new RegExp(label + '\\s*:\\s*([^\\r\\n]*)', 'i')); return r ? cleanCell_(r[1]) : ''; };
   var to = String(m.to || '').replace(/<[^>]*>/g, '').replace(/"/g, '').split(',')[0].trim();
+  var qTo = t.match(/^\s*To:\s*([^<\r\n;]+)/im);   // forwarded by hand: the original To in the quoted header
+  if (qTo && (/@gmail\.com/i.test(to) || !to)) to = qTo[1].trim();
   return { wot: sm[1].toUpperCase(), event: sm[2].trim(), site: get('Site').toUpperCase().split(/\s/)[0], inc: (get('Related Incident').match(/INC\d+/i) || [''])[0].toUpperCase(),
     short: get('Short description'), template: get('Template'), to: to, date: m.date ? new Date(m.date) : new Date(), subject: subj };
 }
