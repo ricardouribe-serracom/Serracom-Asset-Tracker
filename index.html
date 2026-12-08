@@ -937,7 +937,8 @@ function drawInv(){
     var canReport=isMgr&&r.status==="GOOD"&&r.loc!=="SITE"&&r.loc!=="TELLWORKS";
     return '<div class="row"><div class="main"><span class="model">'+esc(r.model)+'</span><span class="mono">'+esc(r.sn)+'</span>'+pill+'</div>'+
       '<div class="sub"><span>'+esc(where)+esc(movedLine(r))+'</span>'+(r.asset&&r.asset!=="NA"?'<span class="mono">'+esc(r.asset)+'</span>':"")+'</div>'+
-      (r.status!=="GOOD"?(function(){ var h=(data.chatOrders||[]).filter(function(o){ return o.ret&&o.serial&&o.serial===r.sn; });
+      (r.status!=="GOOD"?(function(){ var h=(data.chatOrders||[]).filter(function(o){ return o.serial&&o.serial===r.sn; });
+        if(!h.length){ var tg=(data[cur].tags||[]).filter(function(t){ return t.badSn===r.sn; })[0]; if(tg) h=chatFor(tg); }
         return h.length? h.map(function(o){ return '<p class="tms"><span>TMS</span> <b class="mono">'+esc(o.tms)+'</b>'+(o.conf?' · Conf '+esc(o.conf):'')+(o.returned?' · returned '+esc(fmtDate(o.returned)):o.returnBy?' · return by '+esc(fmtDate(o.returnBy)):'')+'</p>'; }).join("")
           : '<p class="tms wait">No TMS # yet</p>'; })():'')+
       (r.loc!=="SITE"&&r.loc!=="TELLWORKS"?'<div class="sub">'+(r.checked?'<span class="ck'+(daysAgo(r.checked)<=7?' ok':'')+'">✓ Checked '+esc(fmtDate(r.checked))+'</span>':'<span class="ck">Not checked yet</span>')+'</div>':'')+
@@ -1073,11 +1074,20 @@ function drawInstalledList(){
 var tagFilter="open";
 function tagState(t){ return t.ordered===false?"open" : t.ordered===true?(t.closed?"closed":"ordered") : "other"; }
 /** CHAT confirmation lines (returnable) for a red tag: matched by serial, else by ticket + site + model. */
+/* Words in a CHAT line's description that mean the same part as a red tag's model. AOSDs are listed as SFPs. */
+var PART_WORDS={AOSD:["AOSD","SFP"]};
+function partMatch(model,desc){ desc=String(desc||"").toUpperCase(); return !model||(PART_WORDS[model]||[model]).some(function(w){ return desc.indexOf(w)>=0; }); }
 function chatFor(t){ var co=data.chatOrders||[];
-  var hit=co.filter(function(o){ return o.ret&&o.serial&&o.serial===t.badSn; });
-  if(!hit.length) hit=co.filter(function(o){ return o.ret&&!o.serial&&o.inc&&o.inc===t.ticket&&(!o.site||o.site===t.site)&&(!t.model||o.desc.toUpperCase().indexOf(t.model)>=0); });
+  var hit=co.filter(function(o){ return o.serial&&o.serial===t.badSn; });
   if(!hit.length&&t.closedTms) hit=co.filter(function(o){ return o.tms===t.closedTms; });
+  if(!hit.length&&t.ticket){
+    // no serial on the CHAT line (AOSDs, SFPs …): same ticket + site + part, one TMS per pulled part, in order
+    var lines=co.filter(function(o){ return !o.serial&&o.inc===t.ticket&&(!o.site||!t.site||o.site===t.site)&&partMatch(t.model,o.desc); }).sort(function(a,b){ return a.tms<b.tms?-1:1; });
+    if(lines.length){ var mk=function(x){ return x.ticket+"|"+x.site+"|"+x.model; };
+      var mates=(data[cur].tags||[]).filter(function(x){ return mk(x)===mk(t)&&!chatSerialHit(x); }).sort(function(a,b){ return a.row-b.row; });
+      var i=mates.indexOf(t); if(i>=0&&i<lines.length) hit=[lines[i]]; } }
   return hit; }
+function chatSerialHit(x){ return (data.chatOrders||[]).some(function(o){ return o.serial&&o.serial===x.badSn; }); }
 function tmsHtml(t){ var s=tagState(t); if(s!=="ordered"&&s!=="closed") return "";
   var h=chatFor(t);
   if(!h.length) return s==="closed"? (t.closedTms?'<p class="tms"><span>TMS</span> <b class="mono">'+esc(t.closedTms)+'</b></p>':'') : '<p class="tms wait">TMS # not in yet. It shows here when the CHAT confirmation email comes in.</p>';
