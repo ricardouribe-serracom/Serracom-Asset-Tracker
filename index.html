@@ -516,7 +516,7 @@ function buildMarket(m,t){
       var orderedOn=br&&bon>=0?toDate(br[bon]):null, received=br&&brc>=0?toDate(br[brc]):null, receivedSn=br&&brs>=0?SN(br[brs]):"";
       var closed=br&&bro>=0?toDate(br[bro]):null, closedBy=br&&brb>=0?S(br[brb]):"", closedTms=br&&brt>=0?H(br[brt]):"";
       var inc=S(x[k.inc]).toUpperCase().replace(/_+$/,"");
-      var photos=[[x[k.p1],"Pulled radio"],[x[k.p2],"New radio"],[x[k.p3],"Asset tag"]].filter(function(p){return /^https:\/\//.test(S(p[0]));}).map(function(p){return {url:S(p[0]),label:p[1]};});
+      var photos=[[x[k.p1],"Faulty radio"],[x[k.p2],"New radio"],[x[k.p3],"Asset tag"]].filter(function(p){return /^https:\/\//.test(S(p[0]));}).map(function(p){return {url:S(p[0]),label:p[1]};});
       if(k.ex>=0) S(x[k.ex]).split(/\s+/).filter(function(u){return /^https:\/\//.test(u);}).forEach(function(u,n){ photos.push({url:u,label:"Extra "+(n+1)}); });
       return {row:row,date:d,siteRaw:site,site:normSite(site,m),model:H(x[k.md]),ticket:/^\d+$/.test(inc)?"INC"+inc:inc,badSn:b,reason:S(x[k.rs]),notes:k.nt>=0?S(x[k.nt]):"",
         by:nameOf(x[k.by]),newSn:SN(x[k.nw]),asset:k.as>=0?SN(x[k.as]):"",sector:k.sec>=0?H(x[k.sec]):"",group:k.grp>=0?S(x[k.grp]):"",photos:photos,ordered:ordered,orderedOn:orderedOn,received:received,receivedSn:receivedSn,closed:closed,closedBy:closedBy,closedTms:closedTms};
@@ -1186,7 +1186,7 @@ function tagCard(t){
     : '<span class="pill warn">Not on Bad Radios list</span>';
   var inst=(data[cur].inv||[]).filter(function(r){ return r.loc==="SITE"&&r.site===t.site; });
   return '<article class="tag'+(s==="closed"?" done":"")+'"><div class="t1"><span class="site">'+esc(t.site)+'</span>'+(t.model?'<span class="model">'+esc(t.model)+'</span>':"")+'<span class="date">'+fmtDate(t.date)+(t.by?" · "+esc(t.by):"")+'</span></div>'+
-    '<dl><dt>Pulled</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length&&curView!=="tellworks"?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
+    '<dl><dt>Faulty SN</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length&&curView!=="tellworks"?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
     (t.sector?'<dt>Sector</dt><dd>'+esc(title(t.sector))+'</dd>':'')+'<dt>Reason</dt><dd>'+esc(t.reason||"Not given")+(t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase()?" · "+esc(t.notes):"")+'</dd><dt>Ticket</dt><dd class="mono">'+esc(t.ticket||"None")+'</dd></dl>'+tmsHtml(t)+
     '<div class="t3">'+status+ph+'</div></article>';
 }
