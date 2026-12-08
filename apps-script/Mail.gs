@@ -29,7 +29,8 @@ function ingestMail(key, items) {
     [].concat(items || []).slice(0, 60).forEach(function (m) {
       var subj = String(m.subject || ''), from = String(m.from || '').toLowerCase();
       if (/work order task\s+WOT\d+/i.test(subj)) { out.wot += saveWot_(ss, m) ? 1 : 0; return; }
-      if (/CHAT/i.test(subj) && /TMS\d{5,}/.test(String(m.html || '') + String(m.text || '')) && /t-mobile\.com/.test(from + ' ' + String(m.text || '').slice(0, 400).toLowerCase())) {
+      // T-Mobile confirmations: subjects vary ("… CHAT Order …", "… Return Replace order for Weekend Coverage …")
+      if (/t-mobile\.com/.test(from) && /TMS\d{5,}/.test(String(m.html || '') + String(m.text || '')) && /order\s*#/i.test(String(m.html || '') + String(m.text || ''))) {
         var r = saveChat_(ss, m); out.chat += r.added; out.dupSn = out.dupSn.concat(r.dupSn); return;
       }
       out.skipped++;
@@ -89,8 +90,8 @@ function parseChat_(m) {
     var ret = h.indexOf('EXPECTEDRETURNEDSERIAL') >= 0 || h.indexOf('EXPECTEDRETURNEDASSET') >= 0;
     t.rows.forEach(function (r) {
       var tms = at(r, ['ORDER']); if (!/^TMS\d{5,}$/.test(tms)) return;
-      rows.push({ tms: tms, conf: at(r, ['CONF']) || conf, market: market, site: at(r, ['SITEID']).toUpperCase(), inc: at(r, ['TROUBLETICKET']).toUpperCase(),
-        sku: at(r, ['SKUSAP', 'SKU']), desc: at(r, ['MATERIALDESCRIPTION']), ret: ret ? 'YES' : 'NO',
+      rows.push({ tms: tms, conf: at(r, ['CONF']) || conf, market: market, site: at(r, ['SITEID', 'FAILURELOCATIONSITEID']).toUpperCase(), inc: at(r, ['TROUBLETICKET']).toUpperCase(),
+        sku: at(r, ['SKUSAP', 'SKU']) || (at(r, ['PARTDESC']).match(/^\d+/) || [''])[0], desc: at(r, ['MATERIALDESCRIPTION']) || at(r, ['PARTDESC']).replace(/^\d+\s*-\s*/, ''), ret: ret ? 'YES' : 'NO',
         part: at(r, ['EXPECTEDRETURNEDPART']), asset: norm_(at(r, ['EXPECTEDRETURNEDASSET'])), serial: norm_(at(r, ['EXPECTEDRETURNEDSERIAL'])),
         date: when, subject: subj });
     });

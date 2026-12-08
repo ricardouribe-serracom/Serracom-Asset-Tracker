@@ -12,7 +12,7 @@
 var API = 'https://script.google.com/macros/s/AKfycbyOM9dVJ30C5CvUkpdZPOCmOr1SPSZBJO_BkAZcreGIH2d4NXoGC4XXg-ZJBPjJmHpP/exec';
 var KEY = 'PASTE-KEY-HERE';
 var LABEL = 'Serracom App';
-var QUERY = '((from:tess@service-now.com subject:"Work order task") OR ((from:texasareaalmsupport@t-mobile.com OR from:joshua.gordon48@t-mobile.com) subject:CHAT)) newer_than:14d -label:"' + LABEL + '"';
+var QUERY = '((from:tess@service-now.com subject:"Work order task") OR ((from:texasareaalmsupport@t-mobile.com OR from:joshua.gordon48@t-mobile.com) TMS)) newer_than:14d -label:"' + LABEL + '"';
 
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendNew') ScriptApp.deleteTrigger(t); });
