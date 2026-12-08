@@ -292,6 +292,8 @@ function submitRedTag(token, f) {
   try {
     var sh = ss.getSheetByName(c.tags);
     if (!sh) throw new Error('NO_TAB:' + c.tags);
+    var dup = recentTag_(ss, f.badSn, 30);
+    if (dup) throw new Error('DUP_TAG:' + dup.site + '|' + Utilities.formatDate(dup.date, 'America/Chicago', 'MMM d') + '|');
     if (extra) ensureCol_(sh, 'EXTRA PHOTOS');
     if (f.group) ensureCol_(sh, 'GROUP ID');
     if (f.sector) ensureCol_(sh, 'SECTOR');
@@ -326,6 +328,25 @@ function submitRedTag(token, f) {
   } finally {
     lock.releaseLock();
   }
+}
+/** A red tag for this serial (either market) in the last `days` days, or null. The same radio can come back from Tellworks months later. */
+function recentTag_(ss, sn, days) {
+  var want = String(sn || '').toUpperCase().replace(/\s+/g, ''), since = Date.now() - days * 864e5, hit = null;
+  if (!want) return null;
+  Object.keys(MARKETS).forEach(function (m) {
+    var sh = ss.getSheetByName(MARKETS[m].tags);
+    if (hit || !sh || sh.getLastRow() < 2) return;
+    var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), h = v[0].map(function (x) { return String(x).trim().toUpperCase(); });
+    var ts = findCol_(h, ['TIMESTAMP']), sc = findCol_(h, ['SERIAL NUMBER OR ASSET IF NO SN', 'SERIAL NUMBER']), st = findCol_(h, ['SITE ID']);
+    if (ts < 0 || sc < 0) return;
+    for (var i = v.length - 1; i >= 1; i--) {
+      var d = v[i][ts];
+      if (String(v[i][sc]).toUpperCase().replace(/\s+/g, '') !== want || !(d instanceof Date) || d.getTime() < since) continue;
+      hit = { site: st >= 0 ? String(v[i][st]) : '', date: d, market: m };
+      break;
+    }
+  });
+  return hit;
 }
 /**
  * One time: FFVV and HBXX antennas aren't serialized by T-Mobile, so they're consumables now.

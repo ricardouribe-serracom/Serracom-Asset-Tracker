@@ -400,6 +400,7 @@ function errText(e){
   var m=String(e&&e.message||e||"");
   var after=function(k){ return m.split(k)[1].split(/["\n]/)[0]; };
   if(m.indexOf("MANAGERS_ONLY")>=0) return "Only managers can do that.";
+  if(m.indexOf("DUP_TAG:")>=0){ var dp=after("DUP_TAG:").split("|"); return "That serial already has a red tag ("+dp[0]+", "+dp[1]+"). The same serial can't be red tagged again within 30 days."; }
   if(m.indexOf("NOT_ORDERED")>=0) return "That order isn't marked submitted yet.";
   if(m.indexOf("ALREADY_CLOSED")>=0) return "That one is already closed out. Refresh to see it.";
   if(m.indexOf("NOT_ON_TEAM")>=0) return "That email isn't on the team list. Ask a manager to add you on the Team tab.";
@@ -1860,6 +1861,7 @@ function wireLogForm(){
       var ferr=bf.error||af.error; if(ferr) return show(pre+ferr);
       if(!/^[A-Z0-9]{6,20}$/.test(bf.value)) return show(pre+"Serials use only letters and numbers, at least 6 characters.");
       if(seen[bf.value]) return show(pre+bf.value+" is on this red tag twice.");
+      var dupT=recentTag(bf.value); if(dupT) return show(pre+bf.value+" already has a red tag ("+dupT.site+", "+fmtDate(dupT.date)+"). The same serial can't be red tagged again within 30 days.");
       seen[bf.value]=1;
       var typed=[]; if(bf.typed) typed.push("pulled serial"); if(af.typed&&af.value) typed.push("asset tag");
       if(typed.length) notes=notes+" · Typed by hand: "+typed.join(", ");
@@ -1882,9 +1884,14 @@ function wireLogForm(){
         for(var d=0; d<k-1; d++){ var fs=document.querySelectorAll("#parts .part")[0]; if(fs) fs.remove(); } });
   });
 }
+/** A red tag for this serial in either market in the last 30 days (the same radio can come back from Tellworks later). */
+function recentTag(sn){ var since=Date.now()-30*864e5, hit=null;
+  Object.keys(MARKETS).forEach(function(m){ (data[m]&&data[m].tags||[]).forEach(function(t){ if(t.badSn===sn&&t.date&&t.date.getTime()>=since&&(!hit||t.date>hit.date)) hit=t; }); });
+  return hit; }
 function checkBad(i){ var el=document.getElementById("lBad_"+i), h=document.getElementById("lBad_"+i+"Hint"); if(!el||!h) return; var v=SN(el.value); if(!v) return;
-  var prior=data[cur].tags.filter(function(t){return t.badSn===v;})[0];
-  if(prior){ h.className="hint err"; h.textContent="Already tagged bad at "+prior.site+" on "+fmtDate(prior.date)+"."; }
+  var recent=recentTag(v), prior=data[cur].tags.filter(function(t){return t.badSn===v;})[0];
+  if(recent){ h.className="hint err"; h.textContent="Already red tagged at "+recent.site+" on "+fmtDate(recent.date)+". Can't red tag it again within 30 days."; }
+  else if(prior){ h.className="hint"; h.textContent="Red tagged before at "+prior.site+" on "+fmtDate(prior.date)+" (over 30 days ago)."; }
   else if(el.dataset.mode==="typed"){ h.className="hint"; h.textContent="Typed entries are flagged in the notes."; }
   else { var hit=findRadio(v); h.className="hint"; h.textContent=hit&&hit.r.loc==="SITE"?"In inventory, installed at "+(hit.r.site||"a site")+".":""; } }
 function shrink(file){ return new Promise(function(res,rej){ var url=URL.createObjectURL(file), img=new Image(); img.onload=function(){ var s=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement("canvas"); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s); c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg",.82).split(",")[1]); }; img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error("read")); }; img.src=url; }); }
