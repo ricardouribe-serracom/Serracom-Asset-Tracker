@@ -1093,7 +1093,7 @@ function tmsHtml(t){ var s=tagState(t); if(s!=="ordered"&&s!=="closed") return "
   if(!h.length) return s==="closed"? (t.closedTms?'<p class="tms"><span>TMS</span> <b class="mono">'+esc(t.closedTms)+'</b></p>':'') : '<p class="tms wait">TMS # not in yet. It shows here when the CHAT confirmation email comes in.</p>';
   var now=new Date();
   return h.map(function(o){ var late=s==="ordered"&&o.returnBy&&o.returnBy<now;
-    return '<p class="tms"><span>TMS</span> <b class="mono">'+esc(o.tms)+'</b>'+(o.conf?' · Conf '+esc(o.conf):'')+(s==="ordered"&&o.returnBy?' · <span class="'+(late?'err':'')+'">'+(late?'return was due ':'return by ')+esc(fmtDate(o.returnBy))+'</span>':'')+
+    return '<p class="tms"><span>TMS</span> <b class="mono">'+esc(o.tms)+'</b>'+(o.conf&&curView!=="tellworks"?' · Conf '+esc(o.conf):'')+(s==="ordered"&&o.returnBy?' · <span class="'+(late?'err':'')+'">'+(late?'return was due ':'return by ')+esc(fmtDate(o.returnBy))+'</span>':'')+
       (o.dup?'<br><span class="err">Serial '+esc(o.serial)+' is also on '+esc(o.dup.replace(/^Also on /,''))+'</span>':'')+'</p>'; }).join("")+
     (h.length>1?'<p class="tms err">This radio is on '+h.length+' CHAT orders. Check which TMS to use before closing out.</p>':''); }
 function closeBtn(t){ var s=tagState(t);
@@ -1186,7 +1186,7 @@ function tagCard(t){
     : '<span class="pill warn">Not on Bad Radios list</span>';
   var inst=(data[cur].inv||[]).filter(function(r){ return r.loc==="SITE"&&r.site===t.site; });
   return '<article class="tag'+(s==="closed"?" done":"")+'"><div class="t1"><span class="site">'+esc(t.site)+'</span>'+(t.model?'<span class="model">'+esc(t.model)+'</span>':"")+'<span class="date">'+fmtDate(t.date)+(t.by?" · "+esc(t.by):"")+'</span></div>'+
-    '<dl><dt>Pulled</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
+    '<dl><dt>Pulled</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length&&curView!=="tellworks"?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
     (t.sector?'<dt>Sector</dt><dd>'+esc(title(t.sector))+'</dd>':'')+'<dt>Reason</dt><dd>'+esc(t.reason||"Not given")+(t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase()?" · "+esc(t.notes):"")+'</dd><dt>Ticket</dt><dd class="mono">'+esc(t.ticket||"None")+'</dd></dl>'+tmsHtml(t)+
     '<div class="t3">'+status+ph+'</div></article>';
 }
