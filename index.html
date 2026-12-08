@@ -167,7 +167,8 @@ td .lowtag{font-size:11px;background:var(--warn-soft);color:var(--warn);border-r
 
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);
   padding:6px var(--gut-r) calc(6px + env(safe-area-inset-bottom,0px)) var(--gut-l)}
-.tabs-in{max-width:880px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.tabs-in{max-width:880px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.tabs button[hidden]{display:none}
 .tabs button{background:none;border:0;border-radius:10px;padding:6px 4px;display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;position:relative}
 .tabs button svg{width:22px;height:22px}
 .tabs button[aria-current="page"]{color:var(--head);background:var(--chip);box-shadow:inset 0 3px 0 var(--accent)}
@@ -316,7 +317,8 @@ body{padding-top:env(safe-area-inset-top,0px)}
     <button type="button" data-view="inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>Inventory</button>
     <button type="button" data-view="install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v12"/><path d="M8 21h8"/><path d="M9 21l3-12 3 12"/><circle cx="12" cy="7" r="1.6"/><path d="M8.5 3.5a5 5 0 0 0 0 7"/><path d="M15.5 3.5a5 5 0 0 1 0 7"/></svg>Install</button>
     <button type="button" data-view="tags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h13v18H8l-5-5V8z"/><circle cx="8.5" cy="12" r="1.6"/></svg>Red tags<span class="badge" id="openBadge" hidden></span></button>
-    <button type="button" data-view="tickets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Tickets</button>
+    <button type="button" data-view="tellworks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>Tellworks<span class="badge" id="lateBadge" hidden></span></button>
+    <button type="button" data-view="tickets" id="tkTab" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Tickets</button>
   </div>
 </nav>
 <div id="toastHost"></div>
@@ -531,7 +533,7 @@ function flags(m){
   var open=tg.filter(function(t){return t.ordered===false;});
   if(open.length&&isMgr){ var o=open[open.length-1]; out.push({crit:true,title:open.length+(open.length>1?" swaps still need":" swap still needs")+" a replacement order",detail:"Oldest is "+o.site+" from "+fmtDate(o.date)+(isMgr?". Tap Mark order submitted on the Red tags tab once it's in.":". A manager marks it submitted once it's ordered.")}); }
   var late=tg.filter(function(t){ return tagState(t)==="ordered"&&chatFor(t).some(function(o){ return o.returnBy&&o.returnBy<new Date(); }); });
-  if(late.length) out.push({crit:true,title:plural(late.length,"bad radio")+" past the 10-day return",detail:late.slice(0,5).map(function(t){ return t.badSn+" ("+t.site+", "+chatFor(t)[0].tms+")"; }).join(", ")+". Drop them off, then tap Returned & closed out on the Red tags tab."});
+  if(late.length) out.push({crit:true,title:plural(late.length,"bad radio")+" past the 10-day return",detail:late.slice(0,5).map(function(t){ return t.badSn+" ("+t.site+", "+chatFor(t)[0].tms+")"; }).join(", ")+". Drop them off, then tap Order returned on the Tellworks tab."});
   var dupO=(data.chatOrders||[]).filter(function(o){ return o.dup&&o.ret&&(o.market===m||!o.market)&&!o.returned; });
   if(dupO.length) out.push({crit:true,title:"Serial on more than one CHAT order",detail:dupO.slice(0,5).map(function(o){ return o.serial+" on "+o.tms+" ("+o.dup.replace(/^Also on /,"also ")+")"; }).join("; ")+". Check with T-Mobile before returning."});
   var missing=tg.filter(function(t){return t.ordered===null;});
@@ -599,7 +601,8 @@ function liveLine(){
   return (vm?'<div class="banner info preview"><span>Viewing as <b>'+esc(vm.name)+'</b>'+(vm.truck?' · '+esc(title(vm.truck)):'')+'. Saves are recorded as you, done for them.</span><button class="linkbtn" type="button" id="exitPreview">Back to my view</button></div>':'')+'<div class="live" id="liveLine"><span class="dot'+(state.msg?" stale":"")+'"></span><span id="agoTxt">'+(state.msg?"Couldn't refresh · showing data from ":"Live from the sheet · updated ")+esc(ago(lastLoad))+'</span><button class="ghost" type="button" id="refreshBtn">Refresh</button></div>'+(state.msg?'<div class="banner">'+esc(state.msg)+'</div>':"");
 }
 setInterval(function(){ var a=document.getElementById("agoTxt"); if(a) a.textContent=(state.msg?"Couldn't refresh · showing data from ":"Live from the sheet · updated ")+ago(lastLoad); },30000);
-function chrome(){ var on=!!user&&state.phase!=="signin"; document.querySelector("nav.tabs").hidden=!on; document.getElementById("mktSwitch").hidden=!on; }
+function chrome(){ var on=!!user&&state.phase!=="signin"; document.querySelector("nav.tabs").hidden=!on; document.getElementById("mktSwitch").hidden=!on;
+  document.getElementById("tkTab").hidden=!isMgr; if(curView==="tickets"&&!isMgr){ curView="dashboard"; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view==="dashboard"?"page":"false"); }); } }
 function render(){
   updateBadge(); chrome();
   if(state.phase==="signin"){ viewSignIn(); return; }
@@ -613,12 +616,13 @@ function setViewAs(email){ viewAs=email||""; store.set("rtt-viewas",viewAs); set
 function wireRefresh(){ var ex=document.getElementById("exitPreview"); if(ex) ex.onclick=function(){ setViewAs(""); toast("Back to your view"); };
   var rb=document.getElementById("refreshBtn"); if(rb) rb.onclick=function(){ toast("Refreshing…"); load(true).then(function(){ if(!state.msg) toast("Up to date"); }); }; }
 function refreshLive(){ var l=document.getElementById("liveLine"); if(!l) return; var b=l.nextElementSibling; if(b&&b.classList.contains("banner")) b.parentNode.removeChild(b); var tmp=document.createElement("div"); tmp.innerHTML=liveLine(); while(tmp.lastChild) l.parentNode.insertBefore(tmp.lastChild,l.nextSibling); l.parentNode.removeChild(l); wireRefresh(); }
-function updateBadge(){ var b=document.getElementById("openBadge"); var n=data? data[cur].tags.filter(function(t){return t.ordered===false;}).length+data[cur].cons.filter(function(x){return !x.ordered;}).length : 0; b.hidden=!n; b.textContent=n; }
+function updateBadge(){ var lb=document.getElementById("lateBadge"), nl=data? lateTags(cur).length:0; lb.hidden=!nl; lb.textContent=nl; var b=document.getElementById("openBadge"); var n=data? data[cur].tags.filter(function(t){return t.ordered===false;}).length+data[cur].cons.filter(function(x){return !x.ordered;}).length : 0; b.hidden=!n; b.textContent=n; }
 /** New data arrived: refresh lists without wiping a form someone is filling in. */
 function onData(){ updateBadge(); chrome();
   if(curView==="inventory"&&document.getElementById("xfForm")){ drawInv(); drawCheck(); refreshLive(); return; }
   if(curView==="install"&&document.getElementById("inForm")){ drawInstalled(); refreshLive(); return; }
   if(curView==="tags"&&document.getElementById("logForm")){ drawTags(); refreshLive(); return; }
+  if(curView==="tellworks"&&document.getElementById("twSec")){ drawTellworks(); refreshLive(); return; }
   if(curView==="tickets"&&document.getElementById("wotSec")){ drawWot(); refreshLive(); return; }
   if(curView==="tags"&&document.getElementById("consForm")){ drawCons(); refreshLive(); return; }
   if(curView==="inventory"&&document.getElementById("cxForm")){ drawConsStock(); refreshLive(); return; }
@@ -1080,7 +1084,7 @@ function tmsHtml(t){ var s=tagState(t); if(s!=="ordered"&&s!=="closed") return "
       (o.dup?'<br><span class="err">Serial '+esc(o.serial)+' is also on '+esc(o.dup.replace(/^Also on /,''))+'</span>':'')+'</p>'; }).join("")+
     (h.length>1?'<p class="tms err">This radio is on '+h.length+' CHAT orders. Check which TMS to use before closing out.</p>':''); }
 function closeBtn(t){ var s=tagState(t);
-  if(s==="ordered") return '<button class="btn red sm" type="button" data-close="'+t.row+'" data-val="1">Returned &amp; closed out</button>';
+  if(s==="ordered") return '<button class="btn red sm" type="button" data-close="'+t.row+'" data-val="1">Order returned</button>';
   if(s==="closed"&&isMgr) return '<button class="btn quiet sm" type="button" data-close="'+t.row+'" data-val="0">Undo close out</button>';
   return ''; }
 function viewTags(){
@@ -1088,30 +1092,49 @@ function viewTags(){
   app.innerHTML=liveLine()+logFormHtml()+'<section id="tagSec"></section><section id="consSec"></section>';
   wireLogForm();
   drawTags(); wireConsList();
-  document.getElementById("tagSec").addEventListener("click",function(e){
-    var ch=e.target.closest(".chip"); if(ch){ tagFilter=ch.dataset.f; drawTags(); return; }
+  document.getElementById("tagSec").addEventListener("click",tagClicks);
+}
+/** Order submitted / undo / order returned buttons on red tag cards (Red tags and Tellworks tabs). */
+function tagClicks(e){
     var cb=e.target.closest("[data-close]");
     if(cb){ var tc=data[cur].tags.filter(function(x){return String(x.row)===cb.dataset.close;})[0]; if(!tc) return; var cv=cb.dataset.val==="1", hit=chatFor(tc), tms=cv?(hit[0]?hit[0].tms:""):"";
       cb.disabled=true; cb.textContent="Saving…";
-      run("closeOut",token,cur,tc.row,tc.badSn,cv,tms,asWho()).then(function(){ toast(cv?tc.badSn+" returned and closed out"+(tms?" on "+tms:"")+". Moved to Tellworks":"Close out undone. "+tc.badSn+" is back on pending return"); return load(true); })
-        .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); cb.disabled=false; cb.innerHTML=cv?"Returned &amp; closed out":"Undo close out"; });
+      run("closeOut",token,cur,tc.row,tc.badSn,cv,tms,asWho()).then(function(){ toast(cv?tc.badSn+" returned"+(tms?" on "+tms:"")+". Moved to Tellworks":"Undone. "+tc.badSn+" is back on pending return"); return load(true); })
+        .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); cb.disabled=false; cb.innerHTML=cv?"Order returned":"Undo close out"; });
       return; }
     var o=e.target.closest("[data-order]"); if(!o) return;
     var t=data[cur].tags.filter(function(x){return String(x.row)===o.dataset.order;})[0]; if(!t) return; var val=o.dataset.val==="1"; o.disabled=true; o.textContent="Saving…";
-    run("setOrdered",token,cur,t.row,t.badSn,val).then(function(){ toast(val?"Order submitted for "+t.site+". It's on Pending return now":t.site+" moved back to Needs order"); return load(true); })
+    run("setOrdered",token,cur,t.row,t.badSn,val).then(function(){ toast(val?"Order submitted for "+t.site+". It moved to the Tellworks tab":t.site+" moved back to Red tags (needs order)"); return load(true); })
       .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); o.disabled=false; o.textContent=val?"Mark order submitted":"Undo"; });
-  });
 }
 function drawTags(){
   var sec=document.getElementById("tagSec"); if(!sec) return;
-  var tg=data[cur].tags, n={open:0,ordered:0,closed:0}; tg.forEach(function(t){ var s=tagState(t); if(n[s]!=null) n[s]++; });
-  if(tagFilter!=="all"&&!n[tagFilter]) tagFilter=n.open?"open":"all";
-  var list=tg.filter(function(t){return tagFilter==="all"||tagState(t)===tagFilter;});
-  sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' red tags</h2><p>'+plural(tg.length,'tag')+'</p></div>'+
-    '<div class="chips" id="tagChips"><button type="button" class="chip" data-f="open" aria-pressed="'+(tagFilter==="open")+'">Needs order ('+n.open+')</button><button type="button" class="chip" data-f="ordered" aria-pressed="'+(tagFilter==="ordered")+'">Pending return ('+n.ordered+')</button><button type="button" class="chip" data-f="closed" aria-pressed="'+(tagFilter==="closed")+'">Closed out ('+n.closed+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(tagFilter==="all")+'">All</button></div>'+
-    '<div class="tags" id="tagList">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : '<div class="empty">'+(tg.length?'Nothing here right now.':'No red tags yet. Log the first one above.')+'</div>')+'</div>'+
-    chatExportHtml(n.open);
+  var tg=data[cur].tags, list=tg.filter(function(t){ var s=tagState(t); return s==="open"||s==="other"; }), nOpen=list.filter(function(t){return tagState(t)==="open";}).length;
+  sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' red tags · needs order</h2><p>'+plural(list.length,'tag')+'</p></div>'+
+    '<p class="note">Once an order is marked submitted, the red tag moves to the Tellworks tab.</p>'+
+    '<div class="tags" id="tagList">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : '<div class="empty">'+(tg.length?'No red tags need an order. Submitted ones are on the Tellworks tab.':'No red tags yet. Log the first one above.')+'</div>')+'</div>'+
+    chatExportHtml(nOpen);
   var ce=document.getElementById("chatExport"); if(ce) ce.onclick=exportChat;
+}
+/* ---------- Tellworks: submitted red tags, TMS info, order returned ---------- */
+var twFilter="ordered";
+function lateTags(m){ var now=new Date(); return (data[m].tags||[]).filter(function(t){ return tagState(t)==="ordered"&&chatFor(t).some(function(o){ return o.returnBy&&o.returnBy<now; }); }); }
+function viewTellworks(){
+  app.innerHTML=liveLine()+'<section id="twSec"></section>';
+  document.getElementById("twSec").addEventListener("click",function(e){ var ch=e.target.closest(".chip"); if(ch){ twFilter=ch.dataset.f; drawTellworks(); return; } tagClicks(e); });
+  drawTellworks();
+}
+function drawTellworks(){
+  var sec=document.getElementById("twSec"); if(!sec) return;
+  var tg=data[cur].tags.filter(function(t){ var s=tagState(t); return s==="ordered"||s==="closed"; }), n={ordered:0,closed:0}, late=lateTags(cur).length;
+  tg.forEach(function(t){ n[tagState(t)]++; });
+  var due=function(t){ var r=chatFor(t).filter(function(o){return o.returnBy;})[0]; return r?r.returnBy.getTime():9e15; };
+  var list=tg.filter(function(t){ return twFilter==="all"||tagState(t)===twFilter; });
+  list= twFilter==="ordered"? list.slice().sort(function(a,b){ return due(a)-due(b); }) : list.slice().reverse();
+  sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' Tellworks</h2><p>Orders submitted · return the bad radio</p></div>'+
+    (late?'<p class="banner">'+plural(late,"radio")+' past the return date. Drop off at Tellworks, then tap Order returned.</p>':'')+
+    '<div class="chips" style="margin:8px 0"><button type="button" class="chip" data-f="ordered" aria-pressed="'+(twFilter==="ordered")+'">Pending return ('+n.ordered+')</button><button type="button" class="chip" data-f="closed" aria-pressed="'+(twFilter==="closed")+'">Returned ('+n.closed+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(twFilter==="all")+'">All</button></div>'+
+    '<div class="tags">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : '<div class="empty">'+(twFilter==="ordered"?'Nothing waiting to be returned.':'Nothing here yet.')+'</div>')+'</div>';
 }
 /** Export CHAT button (managers): red tags and consumables still needing an order go out in one file. */
 function chatExportHtml(nTags){ if(!isMgr) return '<p class="note">Managers mark orders submitted.</p>';
@@ -1144,7 +1167,7 @@ function exportChat(){
 function tagCard(t){
   var ph=t.photos.map(function(p){return '<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' photo</a>';}).join("");
   var s=tagState(t), status=
-      s==="closed"? '<span class="pill good">Returned &amp; closed out'+(t.closed?' '+esc(fmtDate(t.closed)):'')+(t.closedBy?' · '+esc(nameOf(t.closedBy.split(" ")[0])):'')+'</span>'+closeBtn(t)
+      s==="closed"? '<span class="pill good">Returned'+(t.closed?' '+esc(fmtDate(t.closed)):'')+(t.closedBy?' · '+esc(nameOf(t.closedBy.split(" ")[0])):'')+'</span>'+closeBtn(t)
     : s==="ordered"? '<span class="pill warn">Pending return'+(t.orderedOn?' · ordered '+esc(fmtDate(t.orderedOn)):'')+'</span>'+closeBtn(t)+(isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'')
     : s==="open"? '<span class="pill bad">Order not submitted</span>'+(isMgr?'<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>':'')
     : '<span class="pill warn">Not on Bad Radios list</span>';
@@ -1161,14 +1184,14 @@ function groupBy(list,keyOf){ var out=[], at={}; list.forEach(function(x){ var k
 function groupTagCard(g){
   g=g.slice().sort(function(a,b){return a.row-b.row;}); var t0=g[0], open=g.filter(function(t){return tagState(t)==="open";}).length, pend=g.filter(function(t){return tagState(t)==="ordered";}).length;
   var rows=g.map(function(t){ var s=tagState(t);
-    var st= s==="closed"? '<span class="pill good">Closed out</span>' : s==="ordered"? '<span class="pill warn">Pending return</span>' : s==="open"? '<span class="pill bad">Needs order</span>' : '<span class="pill warn">Not on Bad Radios list</span>';
+    var st= s==="closed"? '<span class="pill good">Returned</span>' : s==="ordered"? '<span class="pill warn">Pending return</span>' : s==="open"? '<span class="pill bad">Needs order</span>' : '<span class="pill warn">Not on Bad Radios list</span>';
     var btn= s==="ordered"||s==="closed"? closeBtn(t)+(s==="ordered"&&isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'') : !isMgr? '' : s==="open"? '<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>' : '';
     var ph=t.photos.map(function(p){return '<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' photo</a>';}).join(" · ");
     return '<div class="gp"><div class="gp1"><span><b>'+esc(t.model||"?")+'</b> <span class="mono">'+esc(t.badSn)+'</span></span>'+st+'</div>'+
       '<div class="gp2"><span>'+(t.sector?esc(title(t.sector))+' · ':'')+esc(t.reason||"Not given")+'</span><span>'+btn+'</span></div>'+tmsHtml(t)+
       ((t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase())||ph||(t.asset&&t.asset!=="NA")?'<details><summary>Notes and photos</summary><p>'+(t.asset&&t.asset!=="NA"?'Asset <span class="mono">'+esc(t.asset)+'</span>. ':'')+esc(t.notes||"")+'</p>'+(ph?'<p>'+ph+'</p>':'')+'</details>':'')+'</div>'; }).join("");
   return '<article class="tag'+(open||pend?'':' done')+'"><div class="t1"><span class="site">'+esc(t0.site)+'</span><span class="model">'+g.length+' parts</span><span class="date">'+fmtDate(t0.date)+(t0.by?" · "+esc(t0.by):"")+'</span></div>'+
-    '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':pend?' · '+pend+' pending return':' · all closed out')+'</p>'+rows+'</article>';
+    '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':pend?' · '+pend+' pending return':' · all returned')+'</p>'+rows+'</article>';
 }
 
 /* ---------- slanted 1D barcodes (e.g. pink T-Mobile asset tags, Code 128) ---------- */
@@ -1891,7 +1914,7 @@ function drawWotList(){
       '<div class="sub">'+(tg.length?'<span class="pill good">Red tag logged · '+esc(tg.map(function(t){return t.model||t.badSn;}).join(", "))+'</span>':'<span class="pill bad">No red tag yet</span>')+(w.event&&!/assigned/i.test(w.event)?'<span>'+esc(w.event)+'</span>':'')+'</div></div>'; }).join("")
     : '<div class="empty">'+(q?'No tickets match.':wotFilter==="new"?'Every ticket has a red tag.':'No WOT tickets yet. They show up here as the emails come in.')+'</div>';
 }
-var VIEWS={dashboard:viewDashboard,inventory:withParts(viewInventory,viewConsInventory),install:viewInstall,tags:viewTags,tickets:viewTickets};
+var VIEWS={dashboard:viewDashboard,inventory:withParts(viewInventory,viewConsInventory),install:viewInstall,tags:viewTags,tellworks:viewTellworks,tickets:viewTickets};
 /* ---------- consumable stock (counted, no serials) ---------- */
 function consOptions(sel){ var cats={}, order=[]; data.cons.forEach(function(c){ if(!cats[c.cat]){ cats[c.cat]=[]; order.push(c.cat); } cats[c.cat].push(c); });
   return order.map(function(k){ return '<optgroup label="'+esc(k)+'">'+cats[k].map(function(c){ return '<option value="'+esc(c.name)+'"'+(c.name===sel?' selected':'')+'>'+esc(c.name)+'</option>'; }).join("")+'</optgroup>'; }).join(""); }
@@ -2051,7 +2074,7 @@ function drawCons(){
   var ce=document.getElementById("chatExport"); if(ce) ce.onclick=exportChat;
 }
 var curView="dashboard";
-function go(v){ if(v==="log") v="tags"; if(v==="spares") v="inventory"; if(!VIEWS[v]) v="dashboard"; curView=v; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view===v?"page":"false"); }); render(); window.scrollTo(0,0); }
+function go(v){ if(v==="log") v="tags"; if(v==="tickets"&&!isMgr) v="dashboard"; if(v==="spares") v="inventory"; if(!VIEWS[v]) v="dashboard"; curView=v; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view===v?"page":"false"); }); render(); window.scrollTo(0,0); }
 document.querySelector(".tabs").addEventListener("click",function(e){ var b=e.target.closest("button[data-view]"); if(b&&state.phase!=="signin") go(b.dataset.view); });
 function paintMarket(){ [].forEach.call(document.querySelectorAll("#mktSwitch button"),function(b){ b.setAttribute("aria-pressed",b.dataset.m===cur); });
   document.documentElement.setAttribute("data-mkt",cur); var tc=document.getElementById("themeColor"); if(tc) tc.setAttribute("content",cur==="AU"?"#1F5A32":"#00456F"); }
