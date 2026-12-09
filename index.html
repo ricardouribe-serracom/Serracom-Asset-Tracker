@@ -1172,9 +1172,9 @@ function exportChat(){
   var noPart=[], noSec=[];
   var rows=open.map(function(t){ var p=parts[t.model]||{}; if(!p.part) noPart.push(t.model||"?"); if(!t.sector) noSec.push(t.site);
     var notes=t.notes.replace(/\s*\u00b7\s*Typed by hand:.*$/,"").replace(/\s*\u00b7\s*Logged by .*$/,"");
-    return line({"SITE ID":t.site,"INC":t.ticket,"PART NAME":p.part||"","SERIAL":t.badSn,"ASSET TAG":t.asset==="NA"?"":t.asset,"FAIL REASON":t.reason,"SECTOR":t.sector,"TECHNOLOGIES":p.tech||"","ALARM NOTES":notes,"GC":set["GC"]||"","PICKUP":set["PICKUP LOCATION"]||"","PHONE":set["PHONE"]||"","FREQUENCY":"Continuous","DATE":fmtDate(t.date)}); });
+    return line({"SITE ID":t.site,"INC":t.ticket,"PART NAME":p.part||"","SERIAL":t.badSn,"ASSET TAG":t.asset==="NA"?"":t.asset,"FAIL REASON":t.reason,"SECTOR":t.sector,"TECHNOLOGIES":p.tech||"","ALARM NOTES":notes.toUpperCase(),"GC":set["GC"]||"","PICKUP":set["PICKUP LOCATION"]||"","PHONE":set["PHONE"]||"","FREQUENCY":"Continuous","DATE":fmtDate(t.date)}); });
   oc.forEach(function(x){ var li=data.cons.filter(function(c){return c.name===x.item;})[0]||{}; var part=x.part||li.part||""; if(!part) noPart.push(x.item);
-    var one=line({"SITE ID":x.site,"INC":x.ticket,"PART NAME":part,"FAIL REASON":x.reason,"SECTOR":x.sector,"TECHNOLOGIES":li.tech||"","ALARM NOTES":x.notes.replace(/\s*\u00b7\s*Logged by .*$/,""),"GC":set["GC"]||"","PICKUP":set["PICKUP LOCATION"]||"","PHONE":set["PHONE"]||"","FREQUENCY":"Continuous","DATE":fmtDate(x.date)});
+    var one=line({"SITE ID":x.site,"INC":x.ticket,"PART NAME":part,"FAIL REASON":x.reason,"SECTOR":x.sector,"TECHNOLOGIES":li.tech||"","ALARM NOTES":x.notes.replace(/\s*\u00b7\s*Logged by .*$/,"").toUpperCase(),"GC":set["GC"]||"","PICKUP":set["PICKUP LOCATION"]||"","PHONE":set["PHONE"]||"","FREQUENCY":"Continuous","DATE":fmtDate(x.date)});
     for(var n=0;n<(+x.qty||1);n++) rows.push(one); });
   var csv=head.join(",")+"\r\n"+rows.join("\r\n")+"\r\n";
   var a=document.createElement("a"), d=new Date(), stamp=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
@@ -1755,7 +1755,7 @@ function partHtml(i){
     '<label>Failure reason<select id="lReason_'+i+'"><option value="">Choose reason</option>'+REASONS.map(function(r){return '<option>'+esc(r)+'</option>';}).join("")+'</select><span class="hint"></span></label>'+
     '<label>Sector<select id="lSector_'+i+'"><option value="">Choose sector</option>'+SECTORS.map(function(x){return '<option value="'+x+'">'+title(x)+'</option>';}).join("")+'</select><span class="hint"></span></label>'+
     '</div><label class="check"><input id="lBox_'+i+'" type="checkbox"> Bad out of the box (new part failed on install)</label>'+
-    '<label>Alarm notes (required)<textarea id="lNotes_'+i+'" placeholder="TX out of order on ports 3 & 4, water intrusion, VSWR…"></textarea></label>'+
+    '<label>Alarm notes (required)<textarea id="lNotes_'+i+'" autocapitalize="characters" placeholder="TX OUT OF ORDER ON PORTS 3 & 4, WATER INTRUSION, VSWR…"></textarea></label>'+
     '<div class="photos"><label>Pulled part serial tag<input id="ph_'+i+'" type="file" accept="image/*" hidden><span class="btn quiet sm" role="button" tabindex="0" data-for="ph_'+i+'" id="ph_'+i+'b">Add photo</span><img class="thumb" id="ph_'+i+'p" alt="Pulled part label photo" hidden><span class="hint" id="ph_'+i+'h"></span></label></div>'+
     '<div class="xph" id="xph_'+i+'"></div><input id="xin_'+i+'" type="file" accept="image/*" multiple hidden><button class="btn quiet sm" type="button" id="xbtn_'+i+'"'+(data.extraPhotos?'':' hidden')+'>+ Add extra photos</button><span class="hint" id="xh_'+i+'"'+(data.extraPhotos?'':' hidden')+'>Optional: damage, water, LEDs, alarms. Up to 6.</span></fieldset>';
 }
@@ -1922,6 +1922,9 @@ function aosdDefaults(i){ var md=document.getElementById("lModel_"+i), rs=docume
   if(md.value==="AOSD"){ if(!rs.value) rs.value=AOSD_REASON; if(!S(nt.value)) nt.value=AOSD_NOTES; }
   else { if(rs.value===AOSD_REASON&&S(nt.value)===AOSD_NOTES){ rs.value=""; nt.value=""; } else if(S(nt.value)===AOSD_NOTES) nt.value=""; }
   saveDraftSoon(); }
+/* Alarm notes are always ALL CAPS, changed as they're typed (keeps the cursor where it was). */
+document.addEventListener("input",function(e){ var el=e.target; if(!el||!/^[lc]Notes_/.test(el.id||"")) return;
+  var up=el.value.toUpperCase(); if(up===el.value) return; var a=el.selectionStart, b=el.selectionEnd; el.value=up; try{ el.setSelectionRange(a,b); }catch(x){} });
 function checkBad(i){ var el=document.getElementById("lBad_"+i), h=document.getElementById("lBad_"+i+"Hint"); if(!el||!h) return; var v=SN(el.value); if(!v) return;
   var recent=recentTag(v), prior=data[cur].tags.filter(function(t){return t.badSn===v;})[0];
   if(recent){ h.className="hint err"; h.textContent="Already red tagged at "+recent.site+" on "+fmtDate(recent.date)+". Can't red tag it again within 30 days."; }
@@ -2089,7 +2092,7 @@ function consLineHtml(i,opts){
     '<label>Quantity used<input id="cQty_'+i+'" type="number" inputmode="numeric" min="1" max="50" value="1"><span class="hint"></span></label>'+
     '<label>Failure reason<select id="cReason_'+i+'"><option value="">Choose reason</option>'+REASONS.map(function(r){return '<option>'+esc(r)+'</option>';}).join("")+'</select><span class="hint"></span></label>'+
     '<label>Sector<select id="cSector_'+i+'"><option value="">Choose sector</option>'+SECTORS.map(function(x){return '<option value="'+x+'">'+title(x)+'</option>';}).join("")+'</select><span class="hint"></span></label></div>'+
-    '<label>Alarm notes (required)<textarea id="cNotes_'+i+'" placeholder="Damaged jumper on port 2, water in connector…"></textarea></label>'+
+    '<label>Alarm notes (required)<textarea id="cNotes_'+i+'" autocapitalize="characters" placeholder="DAMAGED JUMPER ON PORT 2, WATER IN CONNECTOR…"></textarea></label>'+
     '<div class="photos"><label>Photo (optional)<input id="cPh_'+i+'" type="file" accept="image/*" hidden><span class="btn quiet sm" role="button" tabindex="0" id="cPh_'+i+'b">Add photo</span><img class="thumb" id="cPh_'+i+'p" alt="Consumable photo" hidden></label></div></fieldset>';
 }
 function wireConsList(){
