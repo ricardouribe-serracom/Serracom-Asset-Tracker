@@ -227,6 +227,7 @@ input[readonly][data-mode="scan"]:not(:placeholder-shown){border-style:solid;fon
 .scan-card p{margin:0}
 .choices{display:grid;gap:8px}
 .check-out{background:var(--surface);border-radius:10px;padding:12px 14px;display:grid;gap:8px}
+.ck-b h4{margin:4px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}.ck-dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:14px}.ck-dl dt{color:var(--muted)}.ck-dl dd{margin:0;word-break:break-word}.ck-b+.ck-b{border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:8px}
 
 /* sign-in, account, transfer destination, installs */
 .signin{max-width:440px;margin:8px auto 0;width:100%}
@@ -1009,19 +1010,44 @@ function onReportBad(e){
     save("markBad",[token,cur,sn,why,asWho()],sn+" marked bad").then(function(r){ closeScan(); savedMsg(r,sn+" marked bad"); return load(true); })
       .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); document.getElementById("rbErr").textContent=errText(err); bt.disabled=false; bt.textContent="Mark bad"; }); };
 }
-/** Search box doubles as "check a radio": where it is, in either market, and its red tag history. */
+/** Search box doubles as "check a radio": where it is, in either market, its red tag, order and TMS, and photos. */
 function drawCheck(){
   var out=document.getElementById("chkOut"); if(!out) return;
   var q=SN(invQuery), p=parseScan(invQuery); if(p) q=p.sn;
   if(q.length<5){ out.innerHTML=""; return; }
-  var hits=[], verdict=null;
+  var verdict=null, blocks=[];
+  var row=function(k,v,mono){ return v?'<dt>'+esc(k)+'</dt><dd'+(mono?' class="mono"':'')+'>'+v+'</dd>':''; };
+  var link=function(u,l){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(l)+'</a>'; };
+  var tmsLines=function(list){ return list.map(function(o){ return '<b class="mono">'+esc(o.tms)+'</b>'+(o.returned?' · returned '+esc(fmtDate(o.returned)):o.returnBy?' · return by '+esc(fmtDate(o.returnBy)):'')+(o.dup?' · <span class="err">also on '+esc(o.dup.replace(/^Also on /,''))+'</span>':''); }).join('<br>'); };
+  var shownTms={};
   Object.keys(MARKETS).forEach(function(m){ var d=data[m], mn=MARKETS[m].name;
-    (d.inv||[]).filter(function(r){return r.sn===q||r.asset===q;}).forEach(function(r){ hits.push(mn+" inventory: "+r.model+", "+title(r.status).toLowerCase()+", "+title(r.loc)+(r.site?" ("+r.site+")":"")+(r.rma?" · RMA "+r.rma:"")+movedLine(r)); if(!verdict) verdict= r.loc==="SITE"?["bad","Installed"+(r.site?" at "+r.site:"")] : isSpare(r)?["ok","Good spare · "+mn+" "+title(r.loc)] : ["warn",title(r.status)+" · "+title(r.loc)]; });
-    d.tags.filter(function(t){return t.receivedSn===q;}).forEach(function(t){ hits.push("Received as the replacement for "+t.site+" on "+fmtDate(t.received)+" ("+mn+")"); });
-    d.tags.filter(function(t){return t.badSn===q;}).forEach(function(t){ hits.push("Pulled as bad from "+t.site+" on "+fmtDate(t.date)+": "+(t.reason||"no reason")+" ("+mn+")"); if(!verdict||verdict[0]!=="bad") verdict=["bad","Logged as a bad radio"]; });
+    (d.inv||[]).filter(function(r){return r.sn===q||r.asset===q;}).forEach(function(r){
+      if(!verdict) verdict= r.loc==="SITE"?["bad","Installed"+(r.site?" at "+r.site:"")] : isSpare(r)?["ok","Good spare · "+mn+" "+title(r.loc)] : ["warn",title(r.status)+" · "+title(r.loc)];
+      blocks.push('<div class="ck-b"><h4>'+esc(mn)+' inventory</h4><dl class="ck-dl">'+
+        row("Radio",esc(r.model))+row("Serial",esc(r.sn),1)+row("Status",esc(title(r.status)))+
+        row("Location",esc(r.loc==="SITE"?"Site "+(r.site||""):title(r.loc)))+row("Asset tag",r.asset&&r.asset!=="NA"?esc(r.asset):"",1)+
+        row("Last moved",(r.by?esc(nameOf(r.by))+', ':'')+(r.at?esc(fmtDate(r.at)):''))+row("Checked",r.checked?esc(fmtDate(r.checked)):"")+
+        row("RMA #",esc(r.rma),1)+row("Shipped",r.shipped?esc(fmtDate(r.shipped)):"")+row("Note",esc(r.note||""))+
+        row("Photo",r.photo?link(r.photo,"Install photo"):"")+'</dl></div>'); });
+    d.tags.filter(function(t){return t.receivedSn===q;}).forEach(function(t){
+      blocks.push('<div class="ck-b"><h4>Replacement radio</h4><dl class="ck-dl">'+row("For site",esc(t.site))+row("Received",t.received?esc(fmtDate(t.received)):"")+row("Faulty SN it replaced",esc(t.badSn),1)+'</dl></div>'); });
+    d.tags.filter(function(t){return t.badSn===q;}).forEach(function(t){
+      if(!verdict||verdict[0]!=="bad") verdict=["bad","Logged as a bad radio"];
+      var s=tagState(t), h=chatFor(t); h.forEach(function(o){ shownTms[o.tms]=1; });
+      var st= s==="closed"? "Returned & closed out"+(t.closed?" "+fmtDate(t.closed):"")+(t.closedBy?" · "+nameOf(t.closedBy.split(" ")[0]):"")
+            : s==="ordered"? "Order submitted"+(t.orderedOn?" "+fmtDate(t.orderedOn):"")+" · waiting to be returned"
+            : s==="open"? "Order not submitted yet" : "";
+      blocks.push('<div class="ck-b"><h4>Red tag · '+esc(mn)+'</h4><dl class="ck-dl">'+
+        row("Site",esc(t.site),1)+row("Logged",esc(fmtDate(t.date))+(t.by?' · '+esc(t.by):''))+row("Ticket",esc(t.ticket),1)+row("Radio",esc(t.model))+
+        row("Sector",t.sector?esc(title(t.sector)):"")+row("Reason",esc(t.reason))+row("Alarm notes",t.notes&&t.notes.toLowerCase()!==String(t.reason).toLowerCase()?esc(t.notes):"")+
+        row("Asset tag",t.asset&&t.asset!=="NA"?esc(t.asset):"",1)+row("New radio",esc(t.newSn),1)+row("CHAT order",esc(st))+
+        row("TMS #",h.length?tmsLines(h):(s==="ordered"?'<span class="err">Not in yet</span>':""))+
+        row("Photos",t.photos.map(function(ph){ return link(ph.url,ph.label); }).join(" · "))+'</dl></div>'); });
   });
-  out.innerHTML= hits.length? '<div class="check-out"><div class="verdict '+verdict[0]+'">'+esc(verdict?verdict[1]:"Found")+'</div><ul class="hits">'+hits.map(function(h){return '<li>'+esc(h)+'</li>';}).join("")+'</ul></div>'
-    : '<div class="check-out"><div class="verdict warn">Not found</div><p class="note">'+esc(q)+' isn\'t in either market\'s inventory or any red tag. Scan it in with Asset Transfer above.</p></div>';
+  var co=(data.chatOrders||[]).filter(function(o){ return !shownTms[o.tms]&&o.serial===q; });
+  if(co.length) blocks.push('<div class="ck-b"><h4>CHAT order</h4><dl class="ck-dl">'+row("TMS #",tmsLines(co))+row("Site",esc(co[0].site),1)+row("Ticket",esc(co[0].inc),1)+row("Part",esc(co[0].desc))+'</dl></div>');
+  out.innerHTML= blocks.length? '<div class="check-out"><div class="verdict '+(verdict?verdict[0]:"warn")+'">'+esc(verdict?verdict[1]:"Found on a CHAT order")+'</div>'+blocks.join("")+'</div>'
+    : '<div class="check-out"><div class="verdict warn">Not found</div><p class="note">'+esc(q)+' isn\'t in either market\'s inventory, any red tag or any CHAT order. Scan it in with Asset Transfer above.</p></div>';
 }
 
 /* install */
