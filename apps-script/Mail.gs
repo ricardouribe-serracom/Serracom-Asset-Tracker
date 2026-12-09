@@ -202,7 +202,7 @@ function closeOut(token, market, tagRow, badSn, value, tms, asEmail) {
     if (value && b.sh.getRange(b.r, b.boxCol).getValue() !== true) throw new Error('NOT_ORDERED');
     var onC = ensureCol_(b.sh, 'RETURNED ON'), byC = ensureCol_(b.sh, 'RETURNED BY'), tC = ensureCol_(b.sh, 'RETURN TMS #');
     if (value && String(b.sh.getRange(b.r, onC).getValue()).trim()) throw new Error('ALREADY_CLOSED');
-    tms = String(tms || '').trim().toUpperCase();
+    tms = String(tms || (value ? '' : b.sh.getRange(b.r, tC).getValue()) || '').trim().toUpperCase();
     b.sh.getRange(b.r, onC).setValue(value ? new Date() : '');
     b.sh.getRange(b.r, byC).setValue(value ? byLine_(user) : '');
     b.sh.getRange(b.r, tC).setValue(value ? tms : '');
