@@ -32,7 +32,7 @@ function ingestMail(key, items) {
       if (/@serracom\.com/.test(from)) { var fh = String(m.text || cleanCell_(String(m.html || ''))).match(/From:\s*[^\n]*?([\w.+-]+@(?:t-mobile\.com|service-now\.com))/i); if (fh) { from = fh[1].toLowerCase();
         var sent = String(m.text || cleanCell_(String(m.html || ''))).match(/Sent:\s*(?:\w+,\s*)?([A-Za-z]+ \d{1,2}, \d{4},? \d{1,2}:\d{2}\s*[AP]M)/i);
         if (sent) { var d = new Date(sent[1].replace(',', '').replace(/,(?=\s*\d{1,2}:)/, '')); if (!isNaN(d)) m.date = d.toISOString(); } } }
-      if (/work order task\s+WOT\d+/i.test(subj)) { out.wot += saveWot_(ss, m) ? 1 : 0; return; }
+      if (/work order task\s+WOT\d+/i.test(subj)) { out.skipped++; return; } // WOT tickets turned off Dec 8 (Tickets tab removed)
       // T-Mobile confirmations: subjects vary ("… CHAT Order …", "… Return Replace order for Weekend Coverage …")
       if (/t-mobile\.com/.test(from) && /TMS\d{5,}/.test(String(m.html || '') + String(m.text || '')) && /order\s*#/i.test(String(m.html || '') + String(m.text || ''))) {
         var r = saveChat_(ss, m); out.chat += r.added; out.dupSn = out.dupSn.concat(r.dupSn); return;

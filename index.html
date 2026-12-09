@@ -103,7 +103,6 @@ td .lowtag{font-size:11px;background:var(--warn-soft);color:var(--warn);border-r
 .search{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .tms{margin:6px 0 2px;font-size:13px;padding:7px 10px;border-radius:8px;background:var(--chip)}.tms b{font-size:15px;letter-spacing:.3px}.tms.wait{color:var(--muted)}.tms .err,.tms.err{color:var(--crit)}
-.wot .main{flex-wrap:wrap}.wot .wid{font-weight:600}
 .pm{display:grid;grid-template-columns:1fr 1fr;background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:3px;gap:3px;margin:4px 0 14px}
 .pm{position:sticky;top:calc(var(--hdH,0px) + env(safe-area-inset-top,0px) + 6px);z-index:4;box-shadow:0 4px 12px rgba(0,0,0,.12)}
 .pm button{border:0;border-radius:9px;padding:10px 6px;font-weight:700;font-size:14px;background:none;color:var(--muted);cursor:pointer}
@@ -348,7 +347,6 @@ html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="da
     <button type="button" data-view="install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v12"/><path d="M8 21h8"/><path d="M9 21l3-12 3 12"/><circle cx="12" cy="7" r="1.6"/><path d="M8.5 3.5a5 5 0 0 0 0 7"/><path d="M15.5 3.5a5 5 0 0 1 0 7"/></svg>Install</button>
     <button type="button" data-view="tags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h13v18H8l-5-5V8z"/><circle cx="8.5" cy="12" r="1.6"/></svg>Red tags<span class="badge" id="openBadge" hidden></span></button>
     <button type="button" data-view="tellworks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>Tellworks<span class="badge" id="lateBadge" hidden></span></button>
-    <button type="button" data-view="tickets" id="tkTab" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Tickets</button>
   </div>
 </nav>
 <div id="toastHost"></div>
@@ -485,11 +483,6 @@ function build(r){
     r.chatOrders.slice(1).forEach(function(x){ var tms=H(x[oi("TMS #")]); if(!/^TMS\d+/.test(tms)) return;
       out.chatOrders.push({tms:tms,conf:S(x[oi("CONF #")]),market:H(x[oi("MARKET")]),site:SN(x[oi("SITE ID")]),inc:H(x[oi("INC #")]),desc:S(x[oi("DESCRIPTION")]),ret:H(x[oi("RETURN")])==="YES",
         asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")])}); }); }
-  out.wot=[];
-  if(r.wot&&r.wot.length>1){ var wh=r.wot[0].map(H), wi=function(n){ return hidx(wh,[n]); };
-    r.wot.slice(1).forEach(function(x){ var id=H(x[wi("WOT #")]); if(!id) return;
-      out.wot.push({id:id,market:H(x[wi("MARKET")]),site:SN(x[wi("SITE ID")]),inc:H(x[wi("INC #")]),short:S(x[wi("SHORT DESCRIPTION")]),template:S(x[wi("TEMPLATE")]),to:S(x[wi("ASSIGNED TO")]),event:S(x[wi("LAST UPDATE")]),received:toDate(x[wi("RECEIVED")]),updated:toDate(x[wi("UPDATED")])}); });
-    out.wot.sort(function(a,b){ return (b.received||0)-(a.received||0); }); }
   out.extraPhotos=!!r.extraPhotos;
   out.cons=[];
   if(r.consList&&r.consList.length>1){ var ch2=r.consList[0].map(H), cn2=hidx(ch2,["NAME"]), cc2=hidx(ch2,["CATEGORY"]), cp2=hidx(ch2,["PART NAME"]), ct2=hidx(ch2,["TECHNOLOGIES"]), ca2=hidx(ch2,["AU RESTING STOCK"]), ch3=hidx(ch2,["HN RESTING STOCK"]);
@@ -639,8 +632,7 @@ function liveLine(){
   return (vm?'<div class="banner info preview"><span>Viewing as <b>'+esc(vm.name)+'</b>'+(vm.truck?' · '+esc(title(vm.truck)):'')+'. Saves are recorded as you, done for them.</span><button class="linkbtn" type="button" id="exitPreview">Back to my view</button></div>':'')+'<div class="live" id="liveLine"><span class="dot'+(state.msg?" stale":"")+'"></span><span id="agoTxt">'+(state.msg?"Couldn't refresh · showing data from ":"Live from the sheet · updated ")+esc(ago(lastLoad))+'</span><button class="ghost" type="button" id="refreshBtn">Refresh</button></div>'+(state.msg?'<div class="banner">'+esc(state.msg)+'</div>':"");
 }
 setInterval(function(){ var a=document.getElementById("agoTxt"); if(a) a.textContent=(state.msg?"Couldn't refresh · showing data from ":"Live from the sheet · updated ")+ago(lastLoad); },30000);
-function chrome(){ var on=!!user&&state.phase!=="signin"; document.querySelector("nav.tabs").hidden=!on; document.getElementById("mktSwitch").hidden=!on;
-  document.getElementById("tkTab").hidden=!isMgr; if(curView==="tickets"&&!isMgr){ curView="dashboard"; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view==="dashboard"?"page":"false"); }); } }
+function chrome(){ var on=!!user&&state.phase!=="signin"; document.querySelector("nav.tabs").hidden=!on; document.getElementById("mktSwitch").hidden=!on; }
 function render(){
   updateBadge(); chrome();
   if(state.phase==="signin"){ viewSignIn(); return; }
@@ -661,7 +653,6 @@ function onData(){ updateBadge(); chrome();
   if(curView==="install"&&document.getElementById("inForm")){ drawInstalled(); refreshLive(); return; }
   if(curView==="tags"&&document.getElementById("logForm")){ drawTags(); refreshLive(); return; }
   if(curView==="tellworks"&&document.getElementById("twSec")){ drawTellworks(); refreshLive(); return; }
-  if(curView==="tickets"&&document.getElementById("wotSec")){ drawWot(); refreshLive(); return; }
   if(curView==="tags"&&document.getElementById("consForm")){ drawCons(); refreshLive(); return; }
   if(curView==="inventory"&&document.getElementById("cxForm")){ drawConsStock(); refreshLive(); return; }
   if(curView==="install"&&document.getElementById("ciForm")){ drawConsInstalled(); refreshLive(); return; }
@@ -2002,38 +1993,7 @@ function withParts(asset,cons){ return function(){ (partMode==="cons"?cons:asset
   var live=document.getElementById("live"); if(live) live.insertAdjacentHTML("afterend",tg); else app.insertAdjacentHTML("afterbegin",tg);
   setHdH();
   [].forEach.call(app.querySelectorAll(".pm button"),function(b){ b.onclick=function(){ if(partMode===b.dataset.pm) return; partMode=b.dataset.pm; try{ localStorage.setItem("rtt.partMode",partMode); }catch(e){} render(); scrollTo(0,0); }; }); }; }
-/* WOT tickets from the T-Mobile ServiceNow emails */
-var wotQuery="", wotFilter="new";
-function wotFor(m){ var other=m==="AU"?"HN":"AU", ids={}; (data.sites[other]||[]).forEach(function(x){ ids[x.id]=1; });
-  return (data.wot||[]).filter(function(w){ return w.market? w.market===m : !ids[w.site]; }); }
-function tagForInc(m,inc){ return inc? data[m].tags.filter(function(t){ return t.ticket===inc; }) : []; }
-function viewTickets(){
-  app.innerHTML=liveLine()+'<section id="wotSec"></section>';
-  drawWot();
-  document.getElementById("wotSec").addEventListener("click",function(e){ var ch=e.target.closest(".chip"); if(ch){ wotFilter=ch.dataset.f; drawWot(); } });
-  document.getElementById("wotSec").addEventListener("input",function(e){ if(e.target.id!=="wotQ") return; wotQuery=e.target.value; drawWotList(); });
-}
-function drawWot(){
-  var sec=document.getElementById("wotSec"); if(!sec) return;
-  var focused=document.activeElement&&document.activeElement.id==="wotQ", all=wotFor(cur), nNew=all.filter(function(w){ return !tagForInc(cur,w.inc).length; }).length;
-  sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' WOT tickets</h2><p>'+plural(all.length,"ticket")+' from ServiceNow emails</p></div>'+
-    '<div class="chips"><button type="button" class="chip" data-f="new" aria-pressed="'+(wotFilter==="new")+'">No red tag yet ('+nNew+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(wotFilter==="all")+'">All</button></div>'+
-    '<input class="search mono" id="wotQ" type="text" placeholder="Search WOT, INC, site or name" aria-label="Search tickets" value="'+esc(wotQuery)+'" autocomplete="off" autocapitalize="characters" style="margin:10px 0">'+
-    '<div class="list" id="wotList"></div>';
-  drawWotList();
-  if(focused){ var q=document.getElementById("wotQ"); q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
-}
-function drawWotList(){
-  var el=document.getElementById("wotList"); if(!el) return; var q=H(wotQuery).replace(/\s+/g,"");
-  var list=wotFor(cur).filter(function(w){ if(wotFilter==="new"&&tagForInc(cur,w.inc).length) return false;
-    return !q||(w.id+w.inc+w.site+H(w.to).replace(/\s+/g,"")+H(w.short).replace(/\s+/g,"")).indexOf(q)>=0; }).slice(0,300);
-  el.innerHTML=list.length? list.map(function(w){ var tg=tagForInc(cur,w.inc);
-    return '<div class="row wot"><div class="main"><span class="wid mono">'+esc(w.id)+'</span><span class="site-id">'+esc(w.site||"No site")+'</span><span class="mono">'+esc(w.inc||"")+'</span></div>'+
-      '<div class="sub"><span>'+esc(w.short||w.template||"")+(w.to?' · '+esc(w.to):'')+'</span><span>'+(w.received?esc(fmtDate(w.received)):'')+'</span></div>'+
-      '<div class="sub">'+(tg.length?'<span class="pill good">Red tag logged · '+esc(tg.map(function(t){return t.model||t.badSn;}).join(", "))+'</span>':'<span class="pill bad">No red tag yet</span>')+(w.event&&!/assigned/i.test(w.event)?'<span>'+esc(w.event)+'</span>':'')+'</div></div>'; }).join("")
-    : '<div class="empty">'+(q?'No tickets match.':wotFilter==="new"?'Every ticket has a red tag.':'No WOT tickets yet. They show up here as the emails come in.')+'</div>';
-}
-var VIEWS={dashboard:viewDashboard,inventory:withParts(viewInventory,viewConsInventory),install:viewInstall,tags:viewTags,tellworks:viewTellworks,tickets:viewTickets};
+var VIEWS={dashboard:viewDashboard,inventory:withParts(viewInventory,viewConsInventory),install:viewInstall,tags:viewTags,tellworks:viewTellworks};
 /* ---------- consumable stock (counted, no serials) ---------- */
 function consOptions(sel){ var cats={}, order=[]; data.cons.forEach(function(c){ if(!cats[c.cat]){ cats[c.cat]=[]; order.push(c.cat); } cats[c.cat].push(c); });
   return order.map(function(k){ return '<optgroup label="'+esc(k)+'">'+cats[k].map(function(c){ return '<option value="'+esc(c.name)+'"'+(c.name===sel?' selected':'')+'>'+esc(c.name)+'</option>'; }).join("")+'</optgroup>'; }).join(""); }
@@ -2194,7 +2154,7 @@ function drawCons(){
   var ce=document.getElementById("chatExport"); if(ce) ce.onclick=exportChat;
 }
 var curView="dashboard";
-function go(v){ if(v==="log") v="tags"; if(v==="tickets"&&!isMgr) v="dashboard"; if(v==="spares") v="inventory"; if(!VIEWS[v]) v="dashboard"; curView=v; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view===v?"page":"false"); }); render(); window.scrollTo(0,0); }
+function go(v){ if(v==="log") v="tags"; if(v==="spares") v="inventory"; if(!VIEWS[v]) v="dashboard"; curView=v; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view===v?"page":"false"); }); render(); window.scrollTo(0,0); }
 document.querySelector(".tabs").addEventListener("click",function(e){ var b=e.target.closest("button[data-view]"); if(b&&state.phase!=="signin") go(b.dataset.view); });
 function paintMarket(){ [].forEach.call(document.querySelectorAll("#mktSwitch button"),function(b){ b.setAttribute("aria-pressed",b.dataset.m===cur); });
   document.documentElement.setAttribute("data-mkt",cur); var tc=document.getElementById("themeColor"); if(tc) tc.setAttribute("content",cur==="AU"?"#1F5A32":"#00456F"); }
