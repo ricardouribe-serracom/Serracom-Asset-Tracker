@@ -1750,7 +1750,7 @@ var photos={};
 var partCount=0, extras={};
 function partHtml(i){
   return '<fieldset class="part" data-i="'+i+'" data-kind="asset">'+partLegend(i,"asset")+'<div class="f2">'+
-    scanField("lBad_"+i,"Bad Radio SN","serial",false)+
+    scanField("lBad_"+i,"BAD SN","serial",false)+
     '<label>Radio<select id="lModel_'+i+'"><option value="">Choose radio</option>'+data.models.map(function(m){return '<option>'+esc(m)+'</option>';}).join("")+'</select><span class="hint"></span></label>'+
     scanField("lAsset_"+i,"T-Mobile asset tag","asset",true)+
     '<label>Failure reason<select id="lReason_'+i+'"><option value="">Choose reason</option>'+REASONS.map(function(r){return '<option>'+esc(r)+'</option>';}).join("")+'</select><span class="hint"></span></label>'+
@@ -1883,8 +1883,8 @@ function wireLogForm(){
           f:{item:item,cat:c.cat||"",part:c.part||"",qty:qty,reason:creason,sector:csector,notes:cnotes,photo:photos["c"+i]?{data:photos["c"+i],mime:"image/jpeg"}:null}});
         continue;
       }
-      var bf=fieldVal("lBad_"+i,"bad radio serial"), af=fieldVal("lAsset_"+i,"asset tag"), model=$("lModel_"+i).value, reason=$("lReason_"+i).value, sector=$("lSector_"+i).value, notes=S($("lNotes_"+i).value), box=$("lBox_"+i).checked;
-      if(!bf.value) miss.push("bad radio serial"); if(!model) miss.push("radio"); if(!reason) miss.push("failure reason"); if(!sector) miss.push("sector"); if(!notes) miss.push("alarm notes");
+      var bf=fieldVal("lBad_"+i,"bad SN"), af=fieldVal("lAsset_"+i,"asset tag"), model=$("lModel_"+i).value, reason=$("lReason_"+i).value, sector=$("lSector_"+i).value, notes=S($("lNotes_"+i).value), box=$("lBox_"+i).checked;
+      if(!bf.value) miss.push("bad SN"); if(!model) miss.push("radio"); if(!reason) miss.push("failure reason"); if(!sector) miss.push("sector"); if(!notes) miss.push("alarm notes");
       if(miss.length) return show(pre+"Add "+miss.join(", ")+".");
       var ferr=bf.error||af.error; if(ferr) return show(pre+ferr);
       if(!/^[A-Z0-9]{6,20}$/.test(bf.value)) return show(pre+"Serials use only letters and numbers, at least 6 characters.");
