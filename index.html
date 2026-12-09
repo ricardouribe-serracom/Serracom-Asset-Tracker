@@ -1247,28 +1247,56 @@ function drawTellworks(){
 /** Export CHAT button (managers): red tags and consumables still needing an order go out in one file. */
 function chatExportHtml(nTags){ if(!isMgr) return '<p class="note">Managers mark orders submitted.</p>';
   var nc=data[cur].cons.filter(function(x){return !x.ordered;}).length, tot=(nTags==null?data[cur].tags.filter(function(t){return tagState(t)==="open";}).length:nTags)+nc;
-  return tot?'<div class="t3" style="flex-direction:column;align-items:flex-start;gap:6px"><button class="btn sm" type="button" id="chatExport">Export CHAT ('+tot+')</button><span class="hint">Red tags and consumables that need an order, as one file for the CHAT Request Form macro</span></div>':''; }
+  return tot?'<div class="t3" style="flex-direction:column;align-items:flex-start;gap:6px"><button class="btn sm" type="button" id="chatExport">Export CHAT ('+tot+')</button><span class="hint">Red tags and consumables that need an order, laid out like the CHAT Request Form. Paste the rows in at row 4</span></div>':''; }
 /** Open red tags as a CSV that the "Pull red tags" macro in the CHAT Request Form reads. */
+/* CHAT export in the T-Mobile CHAT Request Form layout (Order form, columns A–T), so rows paste straight in at row 4.
+   App failure reasons map to the form's Failure Group + Fault Description; the form's lookup columns are filled the same way its formulas do. */
+var CHAT_GROUPS={"Physical Damage":"The unit has visible damage that prevents or may affect normal operation. A photo of the damage is required.",
+  "Standalone Equipment Failure":"The unit has no apparent physical damage but fails basic operation or diagnostic checks, such as power-up, software loading, or connectivity. These failures typically occur without network-generated alarms.",
+  "Fault / Alarm captured during on-air service":"The unit was operating on-air and experienced a failure or performance issue identified through network alarms or monitoring."};
+var CHAT_FAULTS={ /* app reason → [Failure Group, Fault Description, Required additional details] */
+  "will not power up":["Standalone Equipment Failure","Will Not Power Up / Boot Up","LED status at failure; and/or displayed fault message if boot-up is incomplete."],
+  "fault/oss alarms will not clear":["Fault / Alarm captured during on-air service","Fault/OSS Alarms Will Not Clear","Need primary alarm name."],
+  "rf intermittent performance/rtwp/vswr":["Fault / Alarm captured during on-air service","RF Intermittent Performance","Out-of-compliance RF KPI and reading, if available."],
+  "cannot detect/access":["Standalone Equipment Failure","Cannot Detect/Access","LED status; and/or fault message displayed on the device or during direct access."],
+  "heat related (fan failure)":["Fault / Alarm captured during on-air service","Heat Related","Need primary alarm name."],
+  "unstable/resets":["Fault / Alarm captured during on-air service","Unstable/Resets","Need primary alarm name."],
+  "damage port/connector/interface":["Physical Damage","Damaged Port/Connector/Interface","Upload Photo of The visible damage to the port, connector, or interface."],
+  "physically defective (non-connectors and interface)":["Physical Damage","Physically Damaged Equipment","Upload Photo of Visible damage to the equipment, including damage from shipping, transportation, handling, or storage."],
+  "cannot load software":["Standalone Equipment Failure","Cannot Load Software","Software version attempted and/or installation or compatibility error/warning."],
+  "cannot upgrade due to hardware version level":["Standalone Equipment Failure","Cannot Upgrade Due to Hardware Version","Hardware version of the equipment being replaced."],
+  "failed light test/will not pass light (hybrid/fiber jumpers)":["Standalone Equipment Failure","Failed Light Test/Will Not Pass Light","Test readings, such as BER, LCV, optical link speed, TX/RX rates, or bit rate errors."]};
+function chatFault(reason){ var r=S(reason), box=/\/\s*BAD OUT THE BOX/i.test(r), key=r.replace(/\s*\/\s*BAD OUT THE BOX.*$/i,"").trim().toLowerCase();
+  var f=CHAT_FAULTS[key]||["Fault / Alarm captured during on-air service","Other","Use only if none of the other options match the issue. Provide a detailed description of the issue and the context of the failure."];
+  return {scenario:box?"Out of Box Material Fault":"In Service Material Fault",group:f[0],groupDesc:CHAT_GROUPS[f[0]]||"",fault:f[1],details:f[2]}; }
 function exportChat(){
   var set=data.chat.set[cur]||{}, parts=data.chat.parts, open=data[cur].tags.filter(function(t){ return tagState(t)==="open"; }).slice().reverse(), oc=data[cur].cons.filter(function(x){ return !x.ordered; }).slice().reverse();
-  var clean=function(v){ return S(v).replace(/[\r\n]+/g," ").replace(/\u00b7/g,"-").replace(/[^\x20-\x7E]/g,""); };
+  var clean=function(v){ return S(v).replace(/[\r\n]+/g," ").replace(/·/g,"-").replace(/[^\x20-\x7E]/g,""); };
   var q=function(v){ v=clean(v); return /[",]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
-  var head=["PART NAME","ASSET TAG","SERIAL","DATE","GC","PICKUP","PHONE","INC","FREQUENCY","FAIL REASON","SITE ID","SECTOR","ALARM NOTES","TECHNOLOGIES"];
-  /* one CSV line from named fields, in the order of head */
+  var head=["Return or Return Replace","Part Name","Returned Required","Asset Tag#","SERIAL #","Request date","GC","PICKUP LOCATION MSL","Phone Number","Incident /BOM ID/ CHG #","Return Condition","Failure Scenario","Frequency","Failure Group","Failure Group Description","Fault Description","Required additional details","FaultID / Alarm name","Site ID","SECTOR"];
   var line=function(o){ return head.map(function(h){ return q(o[h]==null?"":o[h]); }).join(","); };
-  var noPart=[], noSec=[];
-  var rows=open.map(function(t){ var p=parts[t.model]||{}; if(!p.part) noPart.push(t.model||"?"); if(!t.sector) noSec.push(t.site);
-    var notes=t.notes.replace(/\s*\u00b7\s*Typed by hand:.*$/,"").replace(/\s*\u00b7\s*Logged by .*$/,"");
-    return line({"SITE ID":t.site,"INC":t.ticket,"PART NAME":p.part||"","SERIAL":t.badSn,"ASSET TAG":t.asset==="NA"?"":t.asset,"FAIL REASON":t.reason,"SECTOR":t.sector,"TECHNOLOGIES":p.tech||"","ALARM NOTES":notes.toUpperCase(),"GC":set["GC"]||"","PICKUP":set["PICKUP LOCATION"]||"","PHONE":set["PHONE"]||"","FREQUENCY":"Continuous","DATE":fmtDate(t.date)}); });
+  var d=new Date(), today=(d.getMonth()+1)+"/"+d.getDate()+"/"+d.getFullYear();
+  var common=function(o,reason){ var f=chatFault(reason);
+    o["Request date"]=today; o["GC"]=set["GC"]||""; o["PICKUP LOCATION MSL"]=set["PICKUP LOCATION"]||""; o["Phone Number"]=set["PHONE"]||"";
+    o["Return Condition"]="Defective"; o["Failure Scenario"]=f.scenario; o["Frequency"]="Continuous"; o["Failure Group"]=f.group;
+    o["Failure Group Description"]=f.groupDesc; o["Fault Description"]=f.fault; o["Required additional details"]=f.details; return o; };
+  var noPart=[], noSec=[], other=[];
+  var rows=open.map(function(t){ var p=parts[t.model]||{}; if(!p.part) noPart.push(t.model||"?"); if(!t.sector) noSec.push(t.site); if(chatFault(t.reason).fault==="Other") other.push(t.badSn);
+    var notes=t.notes.replace(/\s*·\s*Typed by hand:.*$/,"").replace(/\s*·\s*Logged by .*$/,"");
+    var asset=t.asset&&t.asset!=="NA"?t.asset:"Yes";   /* no tag on a part that must go back: the form puts "Yes" */
+    return line(common({"Return or Return Replace":"RETURN REPLACE","Part Name":p.part||"","Returned Required":"YES","Asset Tag#":asset,"SERIAL #":t.badSn||"Yes",
+      "Incident /BOM ID/ CHG #":t.ticket,"FaultID / Alarm name":notes.toUpperCase(),"Site ID":t.site,"SECTOR":S(t.sector).toUpperCase()},t.reason)); });
   oc.forEach(function(x){ var li=data.cons.filter(function(c){return c.name===x.item;})[0]||{}; var part=x.part||li.part||""; if(!part) noPart.push(x.item);
-    var one=line({"SITE ID":x.site,"INC":x.ticket,"PART NAME":part,"FAIL REASON":x.reason,"SECTOR":x.sector,"TECHNOLOGIES":li.tech||"","ALARM NOTES":x.notes.replace(/\s*\u00b7\s*Logged by .*$/,"").toUpperCase(),"GC":set["GC"]||"","PICKUP":set["PICKUP LOCATION"]||"","PHONE":set["PHONE"]||"","FREQUENCY":"Continuous","DATE":fmtDate(x.date)});
+    var one=line(common({"Return or Return Replace":"CONSUMABLE","Part Name":part,"Returned Required":"NO","Asset Tag#":"N/A","SERIAL #":"N/A",
+      "Incident /BOM ID/ CHG #":x.ticket,"FaultID / Alarm name":x.notes.replace(/\s*·\s*Logged by .*$/,"").toUpperCase(),"Site ID":x.site,"SECTOR":S(x.sector).toUpperCase()},x.reason));
     for(var n=0;n<(+x.qty||1);n++) rows.push(one); });
   var csv=head.join(",")+"\r\n"+rows.join("\r\n")+"\r\n";
-  var a=document.createElement("a"), d=new Date(), stamp=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
+  var a=document.createElement("a"), stamp=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
   a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="CHAT_"+cur+"_"+stamp+".csv"; document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000);
   var warn=[]; if(noPart.length) warn.push("no CHAT part for "+noPart.filter(function(x,i,a){return a.indexOf(x)===i;}).join(", "));
   if(noSec.length) warn.push("no sector on "+noSec.length+" older tag"+(noSec.length>1?"s":""));
+  if(other.length) warn.push("fault set to Other for "+other.join(", "));
   if(!set["PHONE"]) warn.push("no phone on the CHAT Settings tab");
   toast(plural(open.length,"red tag")+(oc.length?" and "+plural(oc.length,"consumable"):"")+" exported"+(warn.length?". Check: "+warn.join("; "):""));
 }
