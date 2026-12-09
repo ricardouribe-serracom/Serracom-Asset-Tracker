@@ -1226,11 +1226,14 @@ function viewTellworks(){
   chatOnly(cur).forEach(function(o){ var d=twDay(o); if(d){ var k=twDayKey(d); days[k]=d; cnt[k]=(cnt[k]||0)+1; } });
   var keys=Object.keys(days).sort(function(a,b){ return days[b]-days[a]; });
   if(twDate&&!/^\d+$/.test(twDate)&&!days[twDate]) twDate="";
-  app.innerHTML=liveLine()+'<div class="controls" style="display:flex;gap:8px;margin:8px 0"><input class="search mono" id="twQ" type="text" placeholder="Search site, SN, TMS, ticket" aria-label="Search Tellworks orders" value="'+esc(twQ)+'" autocomplete="off" autocapitalize="characters" style="flex:1">'+
+  app.innerHTML=liveLine()+'<div class="controls" style="display:flex;gap:8px;margin:8px 0"><input class="search mono" id="twQ" type="text" placeholder="Search site, SN, TMS, ticket" aria-label="Search Tellworks orders" value="'+esc(twQ)+'" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0">'+scanButton("twQ","any")+
     '<select id="twDate" aria-label="Filter by order date" style="max-width:42%"><option value="">Any date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option>'+
     keys.map(function(k){ return '<option value="'+k+'">'+esc(fmtDate(days[k]))+' ('+cnt[k]+')</option>'; }).join("")+'</select></div><section id="twSec"></section>';
   document.getElementById("twDate").value=twDate;
-  document.getElementById("twQ").addEventListener("input",function(e){ twQ=e.target.value; drawTellworks(); });
+  document.getElementById("twQ").addEventListener("input",function(e){ var p=parseScan(e.target.value); if(p) e.target.value=p.sn; twQ=e.target.value; drawTellworks(); });
+  /* Scan a serial or asset sticker to find the radio (nothing is saved). Looks in every list, not just the one picked. */
+  scanHooks.twQ=function(r){ var el=document.getElementById("twQ"); if(!el) return; el.value=r.value; twQ=r.value; twFilter="all"; drawTellworks(); };
+  wireScan(app);
   document.getElementById("twDate").addEventListener("change",function(e){ twDate=e.target.value; drawTellworks(); });
   document.getElementById("twSec").addEventListener("click",function(e){ var ch=e.target.closest(".chip"); if(ch){ twFilter=ch.dataset.f; drawTellworks(); return; } var cr=e.target.closest("[data-chatret]"); if(cr) return chatOnlyClick(cr); tagClicks(e); });
   drawTellworks();
