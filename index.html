@@ -298,6 +298,19 @@ body{padding-top:env(safe-area-inset-top,0px)}
 .site-sugg button:hover,.site-sugg button:focus-visible{background:var(--chip)}
 .site-sugg small{color:var(--muted);font-size:12px}
 .site-sugg .note{padding:8px 12px;margin:0}
+
+/* easier to read (Dec 8): bold field names, more room, quieter helper links */
+form{gap:22px;padding:18px}
+form label,.sfield{font-size:16px;font-weight:700;color:var(--ink);gap:6px}
+.check{font-size:15px}
+.hint{font-size:13px}
+form input::placeholder,form textarea::placeholder,.sfield input::placeholder{font-family:var(--body);letter-spacing:0;color:#9AA4AD;font-weight:400;font-size:15px}
+.slinks{display:flex;gap:18px;flex-wrap:wrap;margin-top:2px}
+.slinks .linkbtn,form .linkbtn{font-size:13px;font-weight:500;color:var(--muted)}
+.pm{box-shadow:0 0 0 8px var(--bg),0 8px 16px rgba(0,0,0,.14)}
+fieldset.dest legend,form legend{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.part{display:grid;gap:18px;padding:14px}
+.part .f2{gap:18px}
 </style>
 </head>
 <body>
