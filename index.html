@@ -488,7 +488,7 @@ function build(r){
     r.chatOrders.slice(1).forEach(function(x){ var tms=H(x[oi("TMS #")]); if(!/^TMS\d+/.test(tms)) return;
       out.chatOrders.push({tms:tms,conf:S(x[oi("CONF #")]),market:H(x[oi("MARKET")]),site:SN(x[oi("SITE ID")]),inc:H(x[oi("INC #")]),desc:S(x[oi("DESCRIPTION")]),ret:H(x[oi("RETURN")])==="YES",
         asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")]),returnedBy:S(x[oi("RETURNED BY")])}); }); }
-  out.extraPhotos=!!r.extraPhotos;
+  out.extraPhotos=!!r.extraPhotos; out.leadTruck=!!r.leadTruck;
   out.cons=[];
   if(r.consList&&r.consList.length>1){ var ch2=r.consList[0].map(H), cn2=hidx(ch2,["NAME"]), cc2=hidx(ch2,["CATEGORY"]), cp2=hidx(ch2,["PART NAME"]), ct2=hidx(ch2,["TECHNOLOGIES"]), ca2=hidx(ch2,["AU RESTING STOCK"]), ch3=hidx(ch2,["HN RESTING STOCK"]);
     r.consList.slice(1).forEach(function(x){ var n=S(x[cn2]); if(n) out.cons.push({name:n,cat:S(x[cc2])||"Other",part:S(x[cp2]),tech:ct2>=0?S(x[ct2]):"",au:ca2>=0?x[ca2]:"",hn:ch3>=0?x[ch3]:""}); }); }
@@ -891,11 +891,11 @@ function viewInventory(){
     '<fieldset class="dest"><legend>Move it to</legend><div class="seg">'+
       '<label><input type="radio" name="xfDest" value="TRUCK"'+(truck?' checked':' disabled')+'><span>My truck<small>'+(truck?esc(title(truck)):'None on Team tab')+'</small></span></label>'+
       '<label><input type="radio" name="xfDest" value="SHOP"'+(truck?'':' checked')+'><span>Shop<small>'+esc(title(MARKETS[cur].store))+'</small></span></label>'+
-      (isMgr&&leadTrucks().length?'<label style="grid-column:1/-1"><input type="radio" name="xfDest" value="LEAD"><span>A lead\'s truck<small>For managers: straight to their truck</small></span></label>':'')+
+      (isMgr&&data.leadTruck&&leadTrucks().length?'<label style="grid-column:1/-1"><input type="radio" name="xfDest" value="LEAD"><span>A lead\'s truck<small>For managers: straight to their truck</small></span></label>':'')+
 
     '</div></fieldset>'+
     '<div class="photos"><label>Serial tag photo (required)<input id="xfPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="xfPhB">Add photo</span><img class="thumb" id="xfPhP" alt="Serial tag photo" hidden><span class="hint" id="xfPhH">Comes from your scan, or tap to take one</span></label></div>'+
-    (isMgr?'<label id="xfLeadL" hidden>Lead\'s truck<select id="xfLead"><option value="">Choose a lead</option>'+leadTrucks().map(function(p){ return '<option value="'+esc(p.truck)+'">'+esc(p.name)+' · '+esc(title(p.truck))+'</option>'; }).join("")+'</select></label>':'')+
+    (isMgr&&data.leadTruck?'<label id="xfLeadL" hidden>Lead\'s truck<select id="xfLead"><option value="">Choose a lead</option>'+leadTrucks().map(function(p){ return '<option value="'+esc(p.truck)+'">'+esc(p.name)+' · '+esc(title(p.truck))+'</option>'; }).join("")+'</select></label>':'')+
     '<label id="xfRmaL" hidden>RMA #<input id="xfRma" type="text" class="mono" placeholder="If you have one" autocomplete="off" autocapitalize="characters"><span class="hint">Ship date is saved automatically</span></label>'+
   '</div><div id="xfErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="xfBtn">'+(rc?'Receive':'Transfer')+'</button></div></form></section>'+
   (inv?'<section><div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' inventory</h2><p id="invCount"></p></div><div class="controls"><div class="srow"><input class="search mono" id="invSearch" type="text" placeholder="Search or check a serial, asset or site" aria-label="Search or check a radio" value="'+esc(invQuery)+'" autocomplete="off" autocapitalize="characters">'+scanButton("invSearch","any")+'</div><div id="chkOut"></div><div class="filters2"><label>Location<select id="invLocSel"></select></label><label>Radio type<select id="invModelSel"></select></label><label>Condition<select id="invCondSel"></select></label></div></div><p id="invCheck" class="note" hidden></p><div class="list" id="invList"></div></section>'
