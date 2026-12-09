@@ -464,6 +464,10 @@ function errText(e){
 }
 function isAuthErr(e){ return /\bAUTH\b/.test(String(e&&e.message||e||"")); }
 function nameOf(email){ var e=S(email).toLowerCase(); if(team[e]) return team[e].name; if(e.indexOf("@")>0) return title(e.split("@")[0].replace(/[._]+/g," ").replace(/\d+/g,"").trim()); return S(email); }
+/** Managers: leads' trucks in this market (for moving a radio straight to a lead). */
+function leadTrucks(){ var seen={}; return Object.keys(team).map(function(e){ return team[e]; }).filter(function(p){
+  var ok=p.truck&&p.email!==(user&&user.email)&&(p.market===cur||p.market==="BOTH")&&!seen[p.truck]; if(ok) seen[p.truck]=1; return ok; })
+  .sort(function(a,b){ return a.name.localeCompare(b.name); }); }
 function myTruck(){ var v=viewMember(); return v? H(v.truck) : user? H(user.truck) : ""; }
 
 /* ---------- parse the sheet ---------- */
@@ -887,9 +891,11 @@ function viewInventory(){
     '<fieldset class="dest"><legend>Move it to</legend><div class="seg">'+
       '<label><input type="radio" name="xfDest" value="TRUCK"'+(truck?' checked':' disabled')+'><span>My truck<small>'+(truck?esc(title(truck)):'None on Team tab')+'</small></span></label>'+
       '<label><input type="radio" name="xfDest" value="SHOP"'+(truck?'':' checked')+'><span>Shop<small>'+esc(title(MARKETS[cur].store))+'</small></span></label>'+
+      (isMgr&&leadTrucks().length?'<label style="grid-column:1/-1"><input type="radio" name="xfDest" value="LEAD"><span>A lead\'s truck<small>For managers: straight to their truck</small></span></label>':'')+
 
     '</div></fieldset>'+
     '<div class="photos"><label>Serial tag photo (required)<input id="xfPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="xfPhB">Add photo</span><img class="thumb" id="xfPhP" alt="Serial tag photo" hidden><span class="hint" id="xfPhH">Comes from your scan, or tap to take one</span></label></div>'+
+    (isMgr?'<label id="xfLeadL" hidden>Lead\'s truck<select id="xfLead"><option value="">Choose a lead</option>'+leadTrucks().map(function(p){ return '<option value="'+esc(p.truck)+'">'+esc(p.name)+' · '+esc(title(p.truck))+'</option>'; }).join("")+'</select></label>':'')+
     '<label id="xfRmaL" hidden>RMA #<input id="xfRma" type="text" class="mono" placeholder="If you have one" autocomplete="off" autocapitalize="characters"><span class="hint">Ship date is saved automatically</span></label>'+
   '</div><div id="xfErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="xfBtn">'+(rc?'Receive':'Transfer')+'</button></div></form></section>'+
   (inv?'<section><div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' inventory</h2><p id="invCount"></p></div><div class="controls"><div class="srow"><input class="search mono" id="invSearch" type="text" placeholder="Search or check a serial, asset or site" aria-label="Search or check a radio" value="'+esc(invQuery)+'" autocomplete="off" autocapitalize="characters">'+scanButton("invSearch","any")+'</div><div id="chkOut"></div><div class="filters2"><label>Location<select id="invLocSel"></select></label><label>Radio type<select id="invModelSel"></select></label><label>Condition<select id="invCondSel"></select></label></div></div><p id="invCheck" class="note" hidden></p><div class="list" id="invList"></div></section>'
@@ -905,7 +911,7 @@ function viewInventory(){
     $("invCondSel").addEventListener("change",function(){ invCond=$("invCondSel").value; drawInv(); });
     $("invList").addEventListener("change",onMove);
     $("invList").addEventListener("click",onReportBad); }
-  [].forEach.call(document.querySelectorAll('input[name="xfDest"]'),function(x){ x.addEventListener("change",function(){ $("xfRmaL").hidden=x.value!=="TELLWORKS"||!x.checked; }); });
+  [].forEach.call(document.querySelectorAll('input[name="xfDest"]'),function(x){ x.addEventListener("change",function(){ $("xfRmaL").hidden=x.value!=="TELLWORKS"||!x.checked; if($("xfLeadL")) $("xfLeadL").hidden=!(x.value==="LEAD"&&x.checked); }); });
   $("xfNoTag").addEventListener("change",function(){ if($("xfNoTag").checked) resetField("xfAsset"); });
   var scanRaw="", errBox=$("xfErr"), xfPhoto="";
   var setPh=function(b64,fromScan){ xfPhoto=b64; $("xfPhP").src="data:image/jpeg;base64,"+b64; $("xfPhP").hidden=false; $("xfPhB").textContent="Replace photo"; $("xfPhH").className="hint ok"; $("xfPhH").textContent=fromScan?"From your scan":"Photo added"; };
@@ -929,10 +935,11 @@ function viewInventory(){
   $("xfSn").addEventListener("input",describe);
   $("xfForm").addEventListener("submit",function(e){ e.preventDefault();
     var sf=fieldVal("xfSn","serial number"), af=fieldVal("xfAsset","asset tag"), v=sf.value, m=$("xfModel").value, a=af.value, noTag=$("xfNoTag").checked;
-    var dest=(document.querySelector('input[name="xfDest"]:checked')||{}).value||"SHOP", destName=dest==="TRUCK"?truck:dest==="TELLWORKS"?"TELLWORKS":MARKETS[cur].store;
+    var dest=(document.querySelector('input[name="xfDest"]:checked')||{}).value||"SHOP", lead=dest==="LEAD"&&$("xfLead")?$("xfLead").value:"", destName=dest==="TRUCK"?truck:dest==="LEAD"?lead:dest==="TELLWORKS"?"TELLWORKS":MARKETS[cur].store;
     var bad=function(msg){ errBox.hidden=false; errBox.textContent=msg; errBox.scrollIntoView({block:"center",behavior:"smooth"}); };
     errBox.hidden=true;
     if(!v) return bad("Scan the radio's serial number."); if(sf.error) return bad(sf.error); if(af.error) return bad(af.error);
+    if(dest==="LEAD"&&!lead) return bad("Choose which lead's truck it goes to.");
     if(!/^[A-Z0-9]{6,20}$/.test(v)) return bad("Serials use only letters and numbers.");
     var hit=findRadio(v);
     if((hit?hit.r.model:m)==="AOSD"&&CONS_MODELS.indexOf("AOSD")>=0) return bad("AOSD is counted now, not scanned. Tap Consumables at the top of Inventory and pick AOSD.");
@@ -941,7 +948,7 @@ function viewInventory(){
     if(!hit&&!a&&!noTag) return bad("Scan the T-Mobile asset tag, or tick \"No asset tag on this radio\".");
     var dupA=findAsset(a,v); if(dupA) return bad("Asset tag "+a+" is already on radio "+dupA.r.sn+". Check the tag.");
     if(!xfPhoto) return bad("Add a photo of the serial tag. Scanning takes one for you, or tap Add photo.");
-    var d={as:asWho(),sn:v,model:m,asset:a,noAsset:noTag,dest:dest,scan:scanRaw,rma:dest==="TELLWORKS"?S($("xfRma").value):"",typed:typedList([[sf,"serial"],[af,"asset tag"]]),photo:{data:xfPhoto,mime:"image/jpeg"}};
+    var d={as:asWho(),sn:v,model:m,asset:a,noAsset:noTag,dest:dest,leadTruck:lead,scan:scanRaw,rma:dest==="TELLWORKS"?S($("xfRma").value):"",typed:typedList([[sf,"serial"],[af,"asset tag"]]),photo:{data:xfPhoto,mime:"image/jpeg"}};
     var btn=$("xfBtn"); btn.disabled=true; btn.textContent="Saving…";
     var p= rc? save("receiveOrder",[token,cur,rc.row,rc.badSn,d],"Received "+v+" for "+rc.site) : save("transferRadio",[token,cur,d],v+" to "+title(destName));
     p.then(function(r){

@@ -785,7 +785,7 @@ function transferRadio(token, market, d) {
 function transfer_(ss, user, c, d) {
   var sn = norm_(d.sn), asset = norm_(d.asset);
   if (!/^[A-Z0-9]{6,20}$/.test(sn)) throw new Error('BAD_SERIAL');
-  var dest = d.dest === 'TRUCK' ? truckOf_(user) : d.dest === 'TELLWORKS' ? 'TELLWORKS' : c.store;
+  var dest = d.dest === 'TRUCK' ? truckOf_(user) : d.dest === 'TELLWORKS' ? 'TELLWORKS' : d.dest === 'LEAD' ? leadTruck_(ss, user, c, d.leadTruck) : c.store;
   if (!dest) throw new Error('NO_TRUCK');
   var hit = findAnywhere_(ss, sn);
   if (hit && hit.c !== c) throw new Error('IN_OTHER_MARKET:' + hit.m);
@@ -1011,6 +1011,15 @@ function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k
 function market_(m) { var c = MARKETS[m]; if (!c) throw new Error('BAD_MARKET'); return c; }
 function norm_(v) { return String(v == null ? '' : v).toUpperCase().replace(/\s+/g, '').replace(/^\(S\)/, ''); }
 function truckOf_(user) { return user.truck || ''; }
+/** Managers moving a radio straight to a lead's truck: it must be a truck on the Team tab for this market. */
+function leadTruck_(ss, user, c, truck) {
+  requireManager_(user);
+  truck = String(truck || '').trim().toUpperCase();
+  var mk = Object.keys(MARKETS).filter(function (k) { return MARKETS[k] === c; })[0];
+  var ok = readTeam_(ss).some(function (p) { return p.truck && p.truck === truck && (p.market === mk || p.market === 'BOTH'); });
+  if (!ok) throw new Error('NO_TRUCK');
+  return truck;
+}
 function stamp_(ss) { return Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd HH:mm'); }
 function blankRow_(n) { var r = []; for (var i = 0; i < n; i++) r.push(''); return r; }
 function headers_(sh) {
