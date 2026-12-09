@@ -311,6 +311,19 @@ form input::placeholder,form textarea::placeholder,.sfield input::placeholder{fo
 fieldset.dest legend,form legend{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:8px}
 .part{display:grid;gap:18px;padding:14px}
 .part .f2{gap:18px}
+.cap{display:flex;align-items:center;gap:8px}
+.stepn{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-size:13px;font-weight:700;line-height:1}
+form input[type=number]{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;color:var(--ink)}
+/* dark mode: follows the phone, or the moon button in the header */
+html[data-theme="dark"]{color-scheme:dark;--bg:#0F1418;--surface:#182026;--surface-2:#202A31;--ink:#E7ECEF;--muted:#9EAAB4;--line:#33414B;
+  --crit:#FF7070;--crit-soft:#3B1D22;--ok:#5FC68E;--ok-soft:#173225;--warn:#E9AC52;--warn-soft:#3A2B13;--chip:#28323A;--head:#6FB7E6;--chart:#6FB7E6}
+html[data-theme="dark"][data-mkt="AU"]{--head:#7DCB98;--chart:#7DCB98}
+html[data-theme="dark"] .seg input:checked+span{background:var(--surface-2);color:var(--ink)}
+html[data-theme="dark"] .banner.info{background:#1C2933;color:var(--ink)}
+html[data-theme="dark"] form input::placeholder,html[data-theme="dark"] form textarea::placeholder,html[data-theme="dark"] .sfield input::placeholder{color:#6E7B85}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{color:var(--ink)}
+.themebtn{border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:10px;width:36px;height:34px;display:grid;place-items:center;cursor:pointer;padding:0}
+.themebtn svg{width:18px;height:18px}
 </style>
 </head>
 <body>
@@ -321,6 +334,7 @@ fieldset.dest legend,form legend{font-size:16px;font-weight:700;color:var(--ink)
       <div><h1><span class="eb">Serracom</span> Inventory Tracker</h1><small>Live from the inventory sheet</small></div>
     </div>
     <div class="sp"></div>
+    <button type="button" class="themebtn" id="themeBtn" aria-label="Dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     <div class="mkt" role="group" aria-label="Market" id="mktSwitch"><button type="button" data-m="AU">AU</button><button type="button" data-m="HN">HN</button></div>
   </div>
 </header>
@@ -613,6 +627,13 @@ document.addEventListener("visibilitychange",function(){ if(document.visibilityS
 /* ---------- views ---------- */
 function plural(n,w){ return n+' '+w+(n===1?'':'s'); }
 var app=document.getElementById("app");
+/* Dark mode: follows the phone's setting until the moon button is tapped; then it remembers the choice. */
+var darkQ=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
+function applyTheme(){ var t=""; try{ t=localStorage.getItem("rtt.theme")||""; }catch(e){}
+  var dark=t?t==="dark":!!(darkQ&&darkQ.matches); document.documentElement.setAttribute("data-theme",dark?"dark":"light");
+  var b=document.getElementById("themeBtn"); if(b){ b.setAttribute("aria-pressed",dark); b.setAttribute("aria-label",dark?"Light mode":"Dark mode"); } }
+applyTheme(); if(darkQ&&darkQ.addEventListener) darkQ.addEventListener("change",applyTheme);
+document.getElementById("themeBtn").addEventListener("click",function(){ var dark=document.documentElement.getAttribute("data-theme")==="dark"; try{ localStorage.setItem("rtt.theme",dark?"light":"dark"); }catch(e){} applyTheme(); });
 function liveLine(){
   var vm=viewMember();
   return (vm?'<div class="banner info preview"><span>Viewing as <b>'+esc(vm.name)+'</b>'+(vm.truck?' · '+esc(title(vm.truck)):'')+'. Saves are recorded as you, done for them.</span><button class="linkbtn" type="button" id="exitPreview">Back to my view</button></div>':'')+'<div class="live" id="liveLine"><span class="dot'+(state.msg?" stale":"")+'"></span><span id="agoTxt">'+(state.msg?"Couldn't refresh · showing data from ":"Live from the sheet · updated ")+esc(ago(lastLoad))+'</span><button class="ghost" type="button" id="refreshBtn">Refresh</button></div>'+(state.msg?'<div class="banner">'+esc(state.msg)+'</div>':"");
@@ -853,7 +874,7 @@ function wireSite(id){
 }
 
 /* inventory + asset transfer */
-var invFilter="All", invModel="All", invCond="All", invQuery="", receiving=null;
+var invFilter="SPARES", invModel="All", invCond="All", invQuery="", receiving=null;
 /* A radio already in the app, found by its T-Mobile asset tag (this market first). */
 function findByAsset(a){ a=SN(a); if(!a||a==="NA") return null; var hit=null, ms=[cur].concat(Object.keys(MARKETS).filter(function(m){return m!==cur;}));
   ms.forEach(function(m){ (data[m].inv||[]).forEach(function(r){ if(!hit&&SN(r.asset)===a) hit={m:m,r:r}; }); }); return hit; }
@@ -863,7 +884,7 @@ function movedLine(r){ return (r.by||r.at)? ' · '+(r.by?nameOf(r.by)+', ':'')+(
 function typedList(pairs){ return pairs.filter(function(p){ return p[0].typed&&p[0].value; }).map(function(p){ return p[1]; }); }
 function viewInventory(){
   var inv=data[cur].inv, locs=locsFor(cur), truck=myTruck(), rc=receiving&&receiving.m===cur?receiving:null;
-  if(invFilter!=="All"&&locs.indexOf(invFilter)<0) invFilter="All";
+  if(invFilter!=="All"&&invFilter!=="SPARES"&&locs.indexOf(invFilter)<0) invFilter="SPARES";
   app.innerHTML=liveLine()+(rc?'':returnAllHtml("asset"))+
   '<section><div class="sec-h"><h2>'+(rc?'Receive replacement':'Asset Transfer to warehouse/truck')+'</h2><p>'+(rc?'For '+esc(rc.site)+' (pulled '+esc(rc.badSn)+')':'Pick up a radio or move it to your truck')+'</p></div>'+
   (rc?'<div class="banner info">Scan the new radio that came in. It goes into inventory and the order is marked received. <button class="linkbtn" type="button" id="rcCancel">Cancel</button></div>':'')+
@@ -884,7 +905,7 @@ function viewInventory(){
   wireScan(app); wireReturnAll();
   var $=function(id){ return document.getElementById(id); };
   if(rc) $("rcCancel").onclick=function(){ receiving=null; render(); };
-  scanHooks.invSearch=function(r){ var s=$("invSearch"); s.value=r.value; invQuery=r.value; invFilter="All"; invModel="All"; invCond="All"; drawInv(); drawCheck(); };
+  scanHooks.invSearch=function(r){ var s=$("invSearch"); s.value=r.value; invQuery=r.value; invModel="All"; invCond="All"; drawInv(); drawCheck(); };
   if(inv){ drawInv(); drawCheck();
     var s=$("invSearch"); s.addEventListener("input",function(){ var p=parseScan(s.value); if(p) s.value=p.sn; invQuery=s.value; drawInv(); drawCheck(); });
     $("invLocSel").addEventListener("change",function(){ invFilter=$("invLocSel").value; drawInv(); });
@@ -943,13 +964,15 @@ function drawInv(){
   if(invModel!=="All"&&models.indexOf(invModel)<0) invModel="All";
   var conds=["GOOD"]; inv.forEach(function(r){ if(conds.indexOf(r.status)<0) conds.push(r.status); });
   if(invCond!=="All"&&conds.indexOf(invCond)<0) invCond="All";
-  var inLoc=function(r){ return invFilter==="All"||r.loc===invFilter; }, inModel=function(r){ return invModel==="All"||r.model===invModel; }, inCond=function(r){ return invCond==="All"||r.status===invCond; };
+  /* Spares = trucks and shops: radios at sites / Tellworks stay in the sheet and under Site / Everything, and a search still finds them */
+  var spare=function(r){ return r.loc!=="SITE"&&r.loc!=="TELLWORKS"; };
+  var inLoc=function(r){ return invFilter==="All"||(invFilter==="SPARES"?(spare(r)||!!q):r.loc===invFilter); }, inModel=function(r){ return invModel==="All"||r.model===invModel; }, inCond=function(r){ return invCond==="All"||r.status===invCond; };
   document.getElementById("invCondSel").innerHTML=["All"].concat(conds).map(function(c){ var n=inv.filter(function(r){ return (c==="All"||r.status===c)&&inLoc(r)&&inModel(r); }).length; return '<option value="'+esc(c)+'"'+(c===invCond?' selected':'')+'>'+esc(c==="All"?"Any condition":title(c))+' ('+n+')</option>'; }).join("");
-  document.getElementById("invLocSel").innerHTML=["All"].concat(locs.filter(function(l){return inv.some(function(r){return r.loc===l;});})).map(function(f){ var n=inv.filter(function(r){ return (f==="All"||r.loc===f)&&inModel(r)&&inCond(r); }).length; return '<option value="'+esc(f)+'"'+(f===invFilter?' selected':'')+'>'+esc(f==="All"?"All locations":title(f))+' ('+n+')</option>'; }).join("");
+  document.getElementById("invLocSel").innerHTML=["SPARES","All"].concat(locs.filter(function(l){return inv.some(function(r){return r.loc===l;});})).map(function(f){ var n=inv.filter(function(r){ return (f==="All"||(f==="SPARES"?spare(r):r.loc===f))&&inModel(r)&&inCond(r); }).length; return '<option value="'+esc(f)+'"'+(f===invFilter?' selected':'')+'>'+esc(f==="All"?"Everything":f==="SPARES"?"Spares (trucks & shops)":title(f))+' ('+n+')</option>'; }).join("");
   document.getElementById("invModelSel").innerHTML=["All"].concat(models).map(function(md){ var n=inv.filter(function(r){ return (md==="All"||r.model===md)&&inLoc(r)&&inCond(r); }).length; return '<option value="'+esc(md)+'"'+(md===invModel?' selected':'')+'>'+esc(md==="All"?"All radios":md)+' ('+n+')</option>'; }).join("");
   var list=inv.filter(function(r){ return inLoc(r)&&inModel(r)&&inCond(r)&&(!q||r.sn.indexOf(q)>=0||(r.asset||"").indexOf(q)>=0||(r.site||"").indexOf(q)>=0||(r.rma||"").toUpperCase().indexOf(q)>=0); }).sort(function(a,b){return a.model.localeCompare(b.model)||a.sn.localeCompare(b.sn);});
   document.getElementById("invCount").textContent=list.length+" of "+plural(inv.length,"radio");
-  var ckEl=document.getElementById("invCheck"); if(ckEl){ var here=invFilter!=="All"&&invFilter!=="SITE"&&invFilter!=="TELLWORKS"?inv.filter(function(r){return r.loc===invFilter&&inModel(r);}):[];
+  var ckEl=document.getElementById("invCheck"); if(ckEl){ var here=invFilter!=="All"&&invFilter!=="SPARES"&&invFilter!=="SITE"&&invFilter!=="TELLWORKS"?inv.filter(function(r){return r.loc===invFilter&&inModel(r);}):[];
     var today=here.filter(function(r){ return r.checked&&daysAgo(r.checked)<1; }).length;
     ckEl.hidden=!here.length; ckEl.innerHTML=here.length?'<b>'+today+' of '+here.length+'</b> checked today at '+esc(title(invFilter))+'. Scan each one with <b>Move it to</b> set here to check it off.':''; }
   document.getElementById("invList").innerHTML=list.length? list.map(function(r){
@@ -1939,6 +1962,27 @@ function aosdDefaults(i){ var md=document.getElementById("lModel_"+i), rs=docume
 /* Alarm notes are always ALL CAPS, changed as they're typed (keeps the cursor where it was). */
 document.addEventListener("input",function(e){ var el=e.target; if(!el||!/^[lc]Notes_/.test(el.id||"")) return;
   var up=el.value.toUpperCase(); if(up===el.value) return; var a=el.selectionStart, b=el.selectionEnd; el.value=up; try{ el.setSelectionRange(a,b); }catch(x){} });
+/* ---------- numbered steps on every form (①, ②, …) — skips hidden fields and renumbers when one shows up ---------- */
+function stepCaption(el){
+  if(el.matches(".sfield")) return el.querySelector(".slabel");
+  if(el.matches("fieldset")) return el.querySelector("legend");
+  var sf=el.querySelector(":scope > .sfield"); if(sf) return sf.querySelector(".slabel");
+  if(el.matches(".photos")) return el.querySelector("label");
+  if(el.matches("label")&&!el.matches(".check")) return el;
+  return null; }
+function stepUnits(box){ var out=[]; [].forEach.call(box.children,function(el){ if(el.hidden||el.matches("legend,.check,.note,.hint,.formerr,.actions,.addrow,.part")) return;
+  if(el.matches(".f2")) out=out.concat(stepUnits(el)); else if(stepCaption(el)) out.push(el); }); return out; }
+function setStep(el,n){ var cap=stepCaption(el); if(!cap) return; var w=cap.querySelector(":scope > .cap");
+  if(!w){ var t=[].filter.call(cap.childNodes,function(x){ return x.nodeType===3&&x.textContent.trim(); })[0]; if(!t) return;
+    w=document.createElement("span"); w.className="cap"; w.innerHTML='<span class="stepn"></span>'; cap.insertBefore(w,t); w.appendChild(t); }
+  var b=w.querySelector(".stepn"); if(b.textContent!==String(n)) b.textContent=n; }
+function numberSteps(){ [].forEach.call(app.querySelectorAll("form"),function(f){
+  var n=0;
+  stepUnits(f).forEach(function(el){ setStep(el,++n); });
+  [].forEach.call(f.querySelectorAll(".part"),function(pt){ var k=n; stepUnits(pt).forEach(function(el){ setStep(el,++k); }); }); }); }
+var stepRaf=0;
+new MutationObserver(function(){ if(stepRaf) return; stepRaf=requestAnimationFrame(function(){ stepRaf=0; numberSteps(); }); })
+  .observe(app,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
 function checkBad(i){ var el=document.getElementById("lBad_"+i), h=document.getElementById("lBad_"+i+"Hint"); if(!el||!h) return; var v=SN(el.value); if(!v) return;
   var recent=recentTag(v), prior=data[cur].tags.filter(function(t){return t.badSn===v;})[0];
   if(recent){ h.className="hint err"; h.textContent="Already red tagged at "+recent.site+" on "+fmtDate(recent.date)+". Can't red tag it again within 30 days."; }
