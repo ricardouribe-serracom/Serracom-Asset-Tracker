@@ -483,7 +483,7 @@ function build(r){
   if(r.chatOrders&&r.chatOrders.length>1){ var oh=r.chatOrders[0].map(H), oi=function(n){ return hidx(oh,[n]); };
     r.chatOrders.slice(1).forEach(function(x){ var tms=H(x[oi("TMS #")]); if(!/^TMS\d+/.test(tms)) return;
       out.chatOrders.push({tms:tms,conf:S(x[oi("CONF #")]),market:H(x[oi("MARKET")]),site:SN(x[oi("SITE ID")]),inc:H(x[oi("INC #")]),desc:S(x[oi("DESCRIPTION")]),ret:H(x[oi("RETURN")])==="YES",
-        asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")])}); }); }
+        asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")]),returnedBy:S(x[oi("RETURNED BY")])}); }); }
   out.extraPhotos=!!r.extraPhotos;
   out.cons=[];
   if(r.consList&&r.consList.length>1){ var ch2=r.consList[0].map(H), cn2=hidx(ch2,["NAME"]), cc2=hidx(ch2,["CATEGORY"]), cp2=hidx(ch2,["PART NAME"]), ct2=hidx(ch2,["TECHNOLOGIES"]), ca2=hidx(ch2,["AU RESTING STOCK"]), ch3=hidx(ch2,["HN RESTING STOCK"]);
@@ -1194,22 +1194,37 @@ function drawTags(){
 /* ---------- Tellworks: submitted red tags, TMS info, order returned ---------- */
 var twFilter="ordered";
 function lateTags(m){ var now=new Date(); return (data[m].tags||[]).filter(function(t){ return tagState(t)==="ordered"&&chatFor(t).some(function(o){ return o.returnBy&&o.returnBy<now; }); }); }
+/** Returnable CHAT order lines whose serial has no red tag in this market (radio came back some other way). */
+function chatOnly(m){ var tagged={}; (data[m].tags||[]).forEach(function(t){ if(t.badSn) tagged[t.badSn]=1; });
+  return (data.chatOrders||[]).filter(function(o){ return o.market===m&&o.ret&&o.serial&&!tagged[o.serial]; }); }
+function chatOnlyCard(o){ var now=new Date(), late=!o.returned&&o.returnBy&&o.returnBy<now;
+  return '<article class="tag"><div class="t1"><b>'+esc(o.tms)+'</b> · '+esc(o.site||"No site")+'</div>'+
+    '<dl class="ck-dl"><dt>Faulty SN</dt><dd class="mono">'+esc(o.serial)+'</dd>'+(o.desc?'<dt>Part</dt><dd>'+esc(o.desc)+'</dd>':'')+
+    (o.returned?'<dt>Returned</dt><dd>'+esc(fmtDate(o.returned))+(o.returnedBy?' · '+esc(o.returnedBy):'')+'</dd>':(o.returnBy?'<dt>Return by</dt><dd'+(late?' style="color:var(--red,#c00);font-weight:600"':'')+'>'+esc(fmtDate(o.returnBy))+(late?' (late)':'')+'</dd>':''))+'</dl>'+
+    '<div class="t3">'+(o.returned?(isMgr?'<button class="btn quiet sm" type="button" data-chatret="'+esc(o.tms)+'" data-sn="'+esc(o.serial)+'" data-val="0">Undo close out</button>':''):'<button class="btn red sm" type="button" data-chatret="'+esc(o.tms)+'" data-sn="'+esc(o.serial)+'" data-val="1">Order returned</button>')+'</div></article>'; }
+function chatOnlyClick(b){ var v=b.dataset.val==="1", tms=b.dataset.chatret, sn=b.dataset.sn; b.disabled=true; b.textContent="Saving…";
+  run("closeChatOrder",token,cur,tms,sn,v,asWho()).then(function(){ toast(v?sn+" returned on "+tms+". Moved to Tellworks":"Undone. "+sn+" is back on pending return"); return load(true); })
+    .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); b.disabled=false; b.textContent=v?"Order returned":"Undo close out"; }); }
 function viewTellworks(){
   app.innerHTML=liveLine()+'<section id="twSec"></section>';
-  document.getElementById("twSec").addEventListener("click",function(e){ var ch=e.target.closest(".chip"); if(ch){ twFilter=ch.dataset.f; drawTellworks(); return; } tagClicks(e); });
+  document.getElementById("twSec").addEventListener("click",function(e){ var ch=e.target.closest(".chip"); if(ch){ twFilter=ch.dataset.f; drawTellworks(); return; } var cr=e.target.closest("[data-chatret]"); if(cr) return chatOnlyClick(cr); tagClicks(e); });
   drawTellworks();
 }
 function drawTellworks(){
   var sec=document.getElementById("twSec"); if(!sec) return;
   var tg=data[cur].tags.filter(function(t){ var s=tagState(t); return s==="ordered"||s==="closed"; }), n={ordered:0,closed:0}, late=lateTags(cur).length;
   tg.forEach(function(t){ n[tagState(t)]++; });
+  var co=chatOnly(cur), coOpen=co.filter(function(o){return !o.returned;}).sort(function(a,b){ return (a.returnBy?a.returnBy.getTime():9e15)-(b.returnBy?b.returnBy.getTime():9e15); }), coDone=co.filter(function(o){return o.returned;}).reverse();
+  n.ordered+=coOpen.length; n.closed+=coDone.length; late+=coOpen.filter(function(o){return o.returnBy&&o.returnBy<new Date();}).length;
+  var coList= twFilter==="ordered"?coOpen: twFilter==="closed"?coDone: coOpen.concat(coDone);
   var due=function(t){ var r=chatFor(t).filter(function(o){return o.returnBy;})[0]; return r?r.returnBy.getTime():9e15; };
   var list=tg.filter(function(t){ return twFilter==="all"||tagState(t)===twFilter; });
   list= twFilter==="ordered"? list.slice().sort(function(a,b){ return due(a)-due(b); }) : list.slice().reverse();
   sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' Tellworks</h2><p>Orders submitted · return the bad radio</p></div>'+
     (late?'<p class="banner">'+plural(late,"radio")+' past the return date. Drop off at Tellworks, then tap Order returned.</p>':'')+
     '<div class="chips" style="margin:8px 0"><button type="button" class="chip" data-f="ordered" aria-pressed="'+(twFilter==="ordered")+'">Pending return ('+n.ordered+')</button><button type="button" class="chip" data-f="closed" aria-pressed="'+(twFilter==="closed")+'">Returned ('+n.closed+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(twFilter==="all")+'">All</button></div>'+
-    '<div class="tags">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : '<div class="empty">'+(twFilter==="ordered"?'Nothing waiting to be returned.':'Nothing here yet.')+'</div>')+'</div>';
+    '<div class="tags">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : (coList.length?'':'<div class="empty">'+(twFilter==="ordered"?'Nothing waiting to be returned.':'Nothing here yet.')+'</div>'))+'</div>'+
+    (coList.length?'<div class="sec-h" style="margin-top:16px"><h2>CHAT orders with no red tag</h2><p>On a CHAT order but never red tagged in the app</p></div><div class="tags">'+coList.map(chatOnlyCard).join("")+'</div>':'');
 }
 /** Export CHAT button (managers): red tags and consumables still needing an order go out in one file. */
 function chatExportHtml(nTags){ if(!isMgr) return '<p class="note">Managers mark orders submitted.</p>';
@@ -2002,6 +2017,8 @@ new MutationObserver(function(){ if(stepRaf) return; stepRaf=requestAnimationFra
   .observe(app,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
 function checkBad(i){ var el=document.getElementById("lBad_"+i), h=document.getElementById("lBad_"+i+"Hint"); if(!el||!h) return; var v=SN(el.value); if(!v) return;
   var recent=recentTag(v), prior=data[cur].tags.filter(function(t){return t.badSn===v;})[0];
+  var co=(data.chatOrders||[]).filter(function(o){ return o.serial===v&&o.ret&&!o.returned; })[0];
+  if(co&&!recent){ h.className="hint err"; h.textContent="This SN already has "+co.tms+(co.site?" ("+co.site+")":"")+" on the Tellworks tab. No new red tag needed. Check with your manager."; return; }
   if(recent){ h.className="hint err"; h.textContent="Already red tagged at "+recent.site+" on "+fmtDate(recent.date)+". Can't red tag it again within 30 days."; }
   else if(prior){ h.className="hint"; h.textContent="Red tagged before at "+prior.site+" on "+fmtDate(prior.date)+" (over 30 days ago)."; }
   else if(el.dataset.mode==="typed"){ h.className="hint"; h.textContent="Typed entries are flagged in the notes."; }

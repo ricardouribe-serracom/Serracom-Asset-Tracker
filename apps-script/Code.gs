@@ -73,6 +73,7 @@ var API_FNS = {
   returnAll: function (a) { return returnAll(a[0], a[1]); },
   setConsOrdered: function (a) { return setConsOrdered(a[0], a[1], a[2], a[3]); },
   closeOut: function (a) { return closeOut(a[0], a[1], a[2], a[3], a[4], a[5], a[6]); },
+  closeChatOrder: function (a) { return closeChatOrder(a[0], a[1], a[2], a[3], a[4], a[5]); },
   ingestMail: function (a) { return ingestMail(a[0], a[1]); }
 };
 /* Where the phone was when the lead saved (if they allowed location). Set per request by api(). */

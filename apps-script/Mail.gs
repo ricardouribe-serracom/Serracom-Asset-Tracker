@@ -217,3 +217,35 @@ function closeOut(token, market, tagRow, badSn, value, tms, asEmail) {
     lock.releaseLock();
   }
 }
+
+/**
+ * A CHAT order line with no red tag (the radio came back some other way): the bad radio was dropped off.
+ * Stamps RETURNED ON/BY on the CHAT Orders row and moves the radio to Tellworks if it is in inventory.
+ * Anyone signed in can close one out; only managers can undo.
+ */
+function closeChatOrder(token, market, tms, serial, value, asEmail) {
+  var ss = book_(), real = who_(ss, token), user = actAs_(ss, real, asEmail), c = market_(market);
+  if (!value) requireManager_(real);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var co = ss.getSheetByName(CHAT_ORDERS_TAB);
+    if (!co) throw new Error('NOT_FOUND');
+    var h = headers_(co), ti = h.indexOf('TMS #'), si = h.indexOf('EXPECTED SERIAL #'), last = co.getLastRow(), r = -1;
+    var vals = last > 1 ? co.getRange(2, 1, last - 1, h.length).getValues() : [];
+    tms = String(tms || '').trim().toUpperCase();
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][ti]).trim().toUpperCase() === tms && (!serial || norm_(vals[i][si]) === norm_(serial))) { r = i + 2; break; }
+    }
+    if (r < 2) throw new Error('NOT_FOUND');
+    var onC = ensureCol_(co, 'RETURNED ON'), byC = ensureCol_(co, 'RETURNED BY');
+    if (value && String(co.getRange(r, onC).getValue()).trim()) throw new Error('ALREADY_CLOSED');
+    co.getRange(r, onC).setValue(value ? new Date() : '');
+    co.getRange(r, byC).setValue(value ? byLine_(user) : '');
+    var sn = serial || co.getRange(r, si + 1).getValue(), moved = '';
+    if (String(sn).trim()) moved = orderToTellworks_(ss, user, c, { sh: co, r: r }, sn, !!value, value ? 'Returned & closed out (' + tms + ')' : 'Close out undone');
+    return JSON.stringify({ ok: true, row: r, moved: moved });
+  } finally {
+    lock.releaseLock();
+  }
+}
