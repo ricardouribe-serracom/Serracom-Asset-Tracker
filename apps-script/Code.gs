@@ -60,6 +60,8 @@ var API_FNS = {
   signOut: function (a) { return signOut(a[0]); },
   submitRedTag: function (a) { return submitRedTag(a[0], a[1]); },
   setOrdered: function (a) { return setOrdered(a[0], a[1], a[2], a[3], a[4]); },
+  deleteRedTag: function (a) { return deleteRedTag(a[0], a[1], a[2], a[3]); },
+  deleteConsumable: function (a) { return deleteConsumable(a[0], a[1], a[2], a[3]); },
   receiveOrder: function (a) { return receiveOrder(a[0], a[1], a[2], a[3], a[4]); },
   transferRadio: function (a) { return transferRadio(a[0], a[1], a[2]); },
   installRadio: function (a) { return installRadio(a[0], a[1], a[2]); },
@@ -681,6 +683,71 @@ function receiveOrder(token, market, tagRow, badSn, d) {
     b.sh.getRange(b.r, ensureCol_(b.sh, 'RECEIVED SN')).setValue(norm_(d.sn));
     b.sh.getRange(b.r, ensureCol_(b.sh, 'RECEIVED BY')).setValue(byLine_(user));
     return JSON.stringify({ ok: true, row: b.r, transfer: t });
+  } finally {
+    lock.releaseLock();
+  }
+}
+/** Copies deleted red tag rows here first, so a mistake can be put back by hand. */
+function keepDeleted_(ss, user, tab, h, vals) {
+  var bk = ss.getSheetByName('Deleted Red Tags') || ss.insertSheet('Deleted Red Tags');
+  if (bk.getLastRow() < 1) bk.getRange(1, 1, 1, 3).setValues([['DELETED ON', 'DELETED BY', 'FROM TAB']]).setFontWeight('bold');
+  var at = bk.getLastRow() + 1;
+  bk.getRange(at, 1, 1, h.length + 3).setValues([['', '', 'HEADERS →'].concat(h)]);
+  bk.getRange(at + 1, 1, vals.length, h.length + 3).setValues(vals.map(function (v) { return [new Date(), user.email, tab].concat(v); }));
+}
+/**
+ * Managers: delete one red tag part. The Bad Radios tab mirrors the red tag tab row for row (formulas) and keeps the
+ * order / return columns typed beside each row, so those typed columns move up one row to stay lined up.
+ * Inventory isn't changed.
+ */
+function deleteRedTag(token, market, tagRow, badSn) {
+  var ss = book_(), user = who_(ss, token), c = market_(market);
+  requireManager_(user);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = ss.getSheetByName(c.tags);
+    if (!sh) throw new Error('NO_TAB:' + c.tags);
+    var h = headers_(sh), sc = findCol_(h, ['SERIAL NUMBER OR ASSET IF NO SN', 'SERIAL NUMBER']);
+    tagRow = Number(tagRow);
+    if (sc < 0 || !(tagRow >= 2 && tagRow <= sh.getLastRow()) || norm_(sh.getRange(tagRow, sc + 1).getValue()) !== norm_(badSn)) throw new Error('NOT_FOUND');
+    keepDeleted_(ss, user, c.tags, h, sh.getRange(tagRow, 1, 1, h.length).getValues());
+    var bad = ss.getSheetByName(c.bad);
+    if (bad) {
+      var bh = headers_(bad), box = findCol_(bh, ['CHAT ORDER SUBMITTED?']) + 1, last = bad.getLastRow(), w = bad.getLastColumn() - box + 1;
+      if (box > 0 && w > 0 && last >= tagRow) {
+        if (last > tagRow) bad.getRange(tagRow, box, last - tagRow, w).setValues(bad.getRange(tagRow + 1, box, last - tagRow, w).getValues());
+        var blank = []; for (var i = 0; i < w; i++) blank.push(i === 0 ? false : '');
+        bad.getRange(last, box, 1, w).setValues([blank]);
+      }
+    }
+    sh.deleteRow(tagRow);
+    return JSON.stringify({ ok: true });
+  } finally {
+    lock.releaseLock();
+  }
+}
+/** Managers: delete a consumable red tag entry (its rows). Stock isn't changed. */
+function deleteConsumable(token, market, rows, item) {
+  var ss = book_(), user = who_(ss, token), c = market_(market);
+  requireManager_(user);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = ss.getSheetByName(c.cons);
+    if (!sh) throw new Error('NO_TAB:' + c.cons);
+    var h = headers_(sh), ic = findCol_(h, ['CONSUMABLE']), last = sh.getLastRow();
+    rows = [].concat(rows).map(Number).sort(function (a, b) { return b - a; });
+    if (!rows.length) throw new Error('NOT_FOUND');
+    var vals = rows.map(function (r) {
+      if (!(r >= 2 && r <= last)) throw new Error('NOT_FOUND');
+      var v = sh.getRange(r, 1, 1, h.length).getValues()[0];
+      if (ic >= 0 && norm_(v[ic]) !== norm_(item)) throw new Error('NOT_FOUND');
+      return v;
+    });
+    keepDeleted_(ss, user, c.cons, h, vals);
+    rows.forEach(function (r) { sh.deleteRow(r); });
+    return JSON.stringify({ ok: true });
   } finally {
     lock.releaseLock();
   }

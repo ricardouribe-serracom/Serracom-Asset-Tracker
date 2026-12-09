@@ -169,6 +169,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surfa
   padding:6px var(--gut-r) calc(6px + env(safe-area-inset-bottom,0px)) var(--gut-l)}
 .tabs-in{max-width:880px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
 .tabs button[hidden]{display:none}
+.btn.del{color:var(--bad,#B3261E)}
 .tabs button{background:none;border:0;border-radius:10px;padding:6px 4px;display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;position:relative}
 .tabs button svg{width:22px;height:22px}
 .tabs button[aria-current="page"]{color:var(--head);background:var(--chip);box-shadow:inset 0 3px 0 var(--accent)}
@@ -1110,6 +1111,7 @@ function viewTags(){
 }
 /** Order submitted / undo / order returned buttons on red tag cards (Red tags and Tellworks tabs). */
 function tagClicks(e){
+    var db=e.target.closest("[data-del]"); if(db) return delTag(db);
     var cb=e.target.closest("[data-close]");
     if(cb){ var tc=data[cur].tags.filter(function(x){return String(x.row)===cb.dataset.close;})[0]; if(!tc) return; var cv=cb.dataset.val==="1", hit=chatFor(tc), tms=cv?(hit[0]?hit[0].tms:""):"";
       cb.disabled=true; cb.textContent="Saving…";
@@ -1185,6 +1187,7 @@ function tagCard(t){
     : s==="ordered"? '<span class="pill warn">Pending return'+(t.orderedOn?' · ordered '+esc(fmtDate(t.orderedOn)):'')+'</span>'+closeBtn(t)+(isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'')
     : s==="open"? '<span class="pill bad">Order not submitted</span>'+(isMgr?'<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>':'')
     : '<span class="pill warn">Not on Bad Radios list</span>';
+  if(isMgr) status+=delBtn(t);
   var inst=(data[cur].inv||[]).filter(function(r){ return r.loc==="SITE"&&r.site===t.site; });
   return '<article class="tag'+(s==="closed"?" done":"")+'"><div class="t1"><span class="site">'+esc(t.site)+'</span>'+(t.model?'<span class="model">'+esc(t.model)+'</span>':"")+'<span class="date">'+fmtDate(t.date)+(t.by?" · "+esc(t.by):"")+'</span></div>'+
     '<dl><dt>Faulty SN</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length&&curView!=="tellworks"?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
@@ -1192,6 +1195,24 @@ function tagCard(t){
     '<div class="t3">'+status+ph+'</div></article>';
 }
 
+/** Managers: delete button for one red tag part / consumable entry. */
+function delBtn(t){ return '<button class="btn quiet sm del" type="button" data-del="'+t.row+'">Delete</button>'; }
+function cdelBtn(x){ return '<button class="btn quiet sm del" type="button" data-cdel="'+x.row+'">Delete</button>'; }
+/** Asks first, then deletes. Rows go to the Deleted Red Tags tab in the sheet; inventory and stock aren't changed. */
+function delTag(b){
+  var t=data[cur].tags.filter(function(x){return String(x.row)===b.dataset.del;})[0]; if(!t) return;
+  if(!window.confirm("Delete the red tag for "+t.badSn+" at "+t.site+"?\n\nInventory isn't changed. A copy goes to the Deleted Red Tags tab.")) return;
+  b.disabled=true; b.textContent="Deleting…";
+  run("deleteRedTag",token,cur,t.row,t.badSn).then(function(){ toast("Red tag for "+t.badSn+" deleted"); return load(true); })
+    .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); b.disabled=false; b.textContent="Delete"; });
+}
+function delCons(b){
+  var x=data[cur].cons.filter(function(y){return String(y.row)===b.dataset.cdel;})[0]; if(!x) return;
+  if(!window.confirm("Delete "+x.qty+" × "+x.item+" at "+x.site+"?\n\nStock isn't changed. A copy goes to the Deleted Red Tags tab.")) return;
+  b.disabled=true; b.textContent="Deleting…";
+  run("deleteConsumable",token,cur,x.rows&&x.rows.length?x.rows:[x.row],x.item).then(function(){ toast(x.qty+" × "+x.item+" deleted"); return load(true); })
+    .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); b.disabled=false; b.textContent="Delete"; });
+}
 /** Keeps sheet order; rows with the same non-empty key (a red tag with several parts) come out together. */
 function groupBy(list,keyOf){ var out=[], at={}; list.forEach(function(x){ var k=keyOf(x); if(k&&at[k]!=null){ out[at[k]].push(x); return; } if(k) at[k]=out.length; out.push([x]); }); return out; }
 /** One card per site for a red tag with several parts: each part keeps its own status and order button. */
@@ -1202,7 +1223,7 @@ function groupTagCard(g){
     var btn= s==="ordered"||s==="closed"? closeBtn(t)+(s==="ordered"&&isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'') : !isMgr? '' : s==="open"? '<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>' : '';
     var ph=t.photos.map(function(p){return '<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' photo</a>';}).join(" · ");
     return '<div class="gp"><div class="gp1"><span><b>'+esc(t.model||"?")+'</b> <span class="mono">'+esc(t.badSn)+'</span></span>'+st+'</div>'+
-      '<div class="gp2"><span>'+(t.sector?esc(title(t.sector))+' · ':'')+esc(t.reason||"Not given")+'</span><span>'+btn+'</span></div>'+tmsHtml(t)+
+      '<div class="gp2"><span>'+(t.sector?esc(title(t.sector))+' · ':'')+esc(t.reason||"Not given")+'</span><span>'+btn+(isMgr?delBtn(t):'')+'</span></div>'+tmsHtml(t)+
       ((t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase())||ph||(t.asset&&t.asset!=="NA")?'<details><summary>Notes and photos</summary><p>'+(t.asset&&t.asset!=="NA"?'Asset <span class="mono">'+esc(t.asset)+'</span>. ':'')+esc(t.notes||"")+'</p>'+(ph?'<p>'+ph+'</p>':'')+'</details>':'')+'</div>'; }).join("");
   return '<article class="tag'+(open||pend?'':' done')+'"><div class="t1"><span class="site">'+esc(t0.site)+'</span><span class="model">'+g.length+' parts</span><span class="date">'+fmtDate(t0.date)+(t0.by?" · "+esc(t0.by):"")+'</span></div>'+
     '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':pend?' · '+pend+' pending return':' · all returned')+'</p>'+rows+'</article>';
@@ -2062,6 +2083,7 @@ function wireConsList(){
   drawCons();
   document.getElementById("consSec").addEventListener("click",function(e){
     var ch=e.target.closest(".chip"); if(ch){ consFilter=ch.dataset.f; drawCons(); return; }
+    var dl=e.target.closest("[data-cdel]"); if(dl) return delCons(dl);
     var o=e.target.closest("[data-corder]"); if(!o) return;
     var x=data[cur].cons.filter(function(y){return String(y.row)===o.dataset.corder;})[0]; if(!x) return; var val=o.dataset.val==="1"; o.disabled=true; o.textContent="Saving…";
     run("setConsOrdered",token,cur,x.rows.length===1?x.row:x.rows,val).then(function(){ toast(val?"Order submitted for "+x.qty+" × "+x.item:x.item+" moved back to open"); return load(true); })
@@ -2074,7 +2096,7 @@ function groupConsCard(g){
     '<p class="gsub"><span class="mono">'+esc(x0.ticket)+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':' · all submitted')+'</p>'+
     g.map(function(x){ var st=x.ordered?'<span class="pill good">Submitted</span>':'<span class="pill bad">Needs order</span>';
       var btn=!isMgr?'':x.ordered?'<button class="btn quiet sm" type="button" data-corder="'+x.row+'" data-val="0">Undo</button>':'<button class="btn red sm" type="button" data-corder="'+x.row+'" data-val="1">Mark order submitted</button>';
-      return '<div class="gp"><div class="gp1"><span><b>'+x.qty+' ×</b> '+esc(x.item)+'</span>'+st+'</div><div class="gp2"><span>'+(x.sector?esc(title(x.sector))+' · ':'')+esc(x.reason)+'</span>'+btn+'</div>'+
+      return '<div class="gp"><div class="gp1"><span><b>'+x.qty+' ×</b> '+esc(x.item)+'</span>'+st+'</div><div class="gp2"><span>'+(x.sector?esc(title(x.sector))+' · ':'')+esc(x.reason)+'</span><span>'+btn+(isMgr?cdelBtn(x):'')+'</span></div>'+
         (x.notes||x.photo?'<details><summary>Notes and photo</summary><p>'+esc(x.notes||"")+'</p>'+(x.photo?'<p><a href="'+esc(x.photo)+'" target="_blank" rel="noopener">Photo</a></p>':'')+'</details>':'')+'</div>'; }).join("")+'</article>';
 }
 function drawCons(){
@@ -2089,7 +2111,7 @@ function drawCons(){
         : '<span class="pill bad">Order not submitted</span>'+(isMgr?'<button class="btn red sm" type="button" data-corder="'+x.row+'" data-val="1">Mark order submitted</button>':'');
       return '<article class="tag'+(x.ordered?" done":"")+'"><div class="t1"><span class="site">'+esc(x.site)+'</span><span class="model">'+x.qty+' ×</span><span class="date">'+fmtDate(x.date)+(x.by?" · "+esc(x.by):"")+'</span></div>'+
         '<dl><dt>Part</dt><dd>'+esc(x.item)+'</dd>'+(x.sector?'<dt>Sector</dt><dd>'+esc(title(x.sector))+'</dd>':'')+'<dt>Reason</dt><dd>'+esc(x.reason)+(x.notes?" · "+esc(x.notes):"")+'</dd><dt>Ticket</dt><dd class="mono">'+esc(x.ticket)+'</dd></dl>'+
-        '<div class="t3">'+st+(x.photo?'<a href="'+esc(x.photo)+'" target="_blank" rel="noopener">Photo</a>':'')+'</div></article>'; }).join("") : '<div class="empty">'+(cs.length?'Nothing here right now.':'No consumables logged yet.')+'</div>')+'</div>'+
+        '<div class="t3">'+st+(isMgr?cdelBtn(x):'')+(x.photo?'<a href="'+esc(x.photo)+'" target="_blank" rel="noopener">Photo</a>':'')+'</div></article>'; }).join("") : '<div class="empty">'+(cs.length?'Nothing here right now.':'No consumables logged yet.')+'</div>')+'</div>'+
     chatExportHtml();
   var ce=document.getElementById("chatExport"); if(ce) ce.onclick=exportChat;
 }
