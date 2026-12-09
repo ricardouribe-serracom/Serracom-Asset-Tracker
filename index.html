@@ -1968,8 +1968,8 @@ function setStep(el,n){ var cap=stepCaption(el); if(!cap) return; var w=cap.quer
     w=document.createElement("span"); w.className="cap"; w.innerHTML='<span class="stepn"></span>'; cap.insertBefore(w,t); w.appendChild(t); }
   var b=w.querySelector(".stepn"); if(b.textContent!==String(n)) b.textContent=n; }
 function numberSteps(){ [].forEach.call(app.querySelectorAll("form"),function(f){
-  var n=0;
-  stepUnits(f).forEach(function(el){ setStep(el,++n); });
+  var n=0, units=stepUnits(f); if(units.length<2&&!f.querySelector(".part")) return;
+  units.forEach(function(el){ setStep(el,++n); });
   [].forEach.call(f.querySelectorAll(".part"),function(pt){ var k=n; stepUnits(pt).forEach(function(el){ setStep(el,++k); }); }); }); }
 var stepRaf=0;
 new MutationObserver(function(){ if(stepRaf) return; stepRaf=requestAnimationFrame(function(){ stepRaf=0; numberSteps(); }); })
