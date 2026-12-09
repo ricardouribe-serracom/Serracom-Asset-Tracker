@@ -1789,9 +1789,10 @@ function addPart(kind,replace){
     wireScan(fs);
     var setPhoto=function(b64,fromScan){ photos["ph_"+i]=b64; var img=$("ph_"+i+"p"); img.src="data:image/jpeg;base64,"+b64; img.hidden=false; $("ph_"+i+"b").textContent="Replace photo"; $("ph_"+i+"h").textContent=fromScan?"From your scan":""; };
     scanHooks["lAsset_"+i]=function(r){ if(SN($("lBad_"+i).value)) return; var hit=findByAsset(r.value); if(!hit) return;
-      setScanned("lBad_"+i,{value:hit.r.sn,model:hit.r.model}); if(hit.r.model&&!$("lModel_"+i).value) $("lModel_"+i).value=hit.r.model; checkBad(i); };
-    scanHooks["lBad_"+i]=function(r){ if(r.model&&!$("lModel_"+i).value) $("lModel_"+i).value=r.model; checkBad(i); if(r.photo&&!photos["ph_"+i]) setPhoto(r.photo,true); };
+      setScanned("lBad_"+i,{value:hit.r.sn,model:hit.r.model}); if(hit.r.model&&!$("lModel_"+i).value){ $("lModel_"+i).value=hit.r.model; aosdDefaults(i); } checkBad(i); };
+    scanHooks["lBad_"+i]=function(r){ if(r.model&&!$("lModel_"+i).value){ $("lModel_"+i).value=r.model; aosdDefaults(i); } checkBad(i); if(r.photo&&!photos["ph_"+i]) setPhoto(r.photo,true); };
     $("lBad_"+i).addEventListener("input",function(){ checkBad(i); });
+    $("lModel_"+i).addEventListener("change",function(){ aosdDefaults(i); });
     var pb=$("ph_"+i+"b"), open=function(e){ e.preventDefault(); $("ph_"+i).click(); };
     pb.addEventListener("click",open); pb.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" ") open(e); });
     $("ph_"+i).addEventListener("change",function(){ var f=$("ph_"+i).files[0]; if(!f) return; shrink(f).then(function(d){ setPhoto(d,false); }).catch(function(){ toast("That photo couldn't be read. Try another."); }); });
@@ -1914,6 +1915,13 @@ function wireLogForm(){
 function recentTag(sn){ var since=Date.now()-30*864e5, hit=null;
   Object.keys(MARKETS).forEach(function(m){ (data[m]&&data[m].tags||[]).forEach(function(t){ if(t.badSn===sn&&t.date&&t.date.getTime()>=since&&(!hit||t.date>hit.date)) hit=t; }); });
   return hit; }
+/** AOSD red tags: pre-fill Unstable/Resets and "RX POWER LEVEL TOO LOW" when those are empty; both stay editable.
+ * Switching away from AOSD clears them again if nobody changed them. */
+var AOSD_REASON="Unstable/Resets", AOSD_NOTES="RX POWER LEVEL TOO LOW";
+function aosdDefaults(i){ var md=document.getElementById("lModel_"+i), rs=document.getElementById("lReason_"+i), nt=document.getElementById("lNotes_"+i); if(!md||!rs||!nt) return;
+  if(md.value==="AOSD"){ if(!rs.value) rs.value=AOSD_REASON; if(!S(nt.value)) nt.value=AOSD_NOTES; }
+  else { if(rs.value===AOSD_REASON&&S(nt.value)===AOSD_NOTES){ rs.value=""; nt.value=""; } else if(S(nt.value)===AOSD_NOTES) nt.value=""; }
+  saveDraftSoon(); }
 function checkBad(i){ var el=document.getElementById("lBad_"+i), h=document.getElementById("lBad_"+i+"Hint"); if(!el||!h) return; var v=SN(el.value); if(!v) return;
   var recent=recentTag(v), prior=data[cur].tags.filter(function(t){return t.badSn===v;})[0];
   if(recent){ h.className="hint err"; h.textContent="Already red tagged at "+recent.site+" on "+fmtDate(recent.date)+". Can't red tag it again within 30 days."; }
