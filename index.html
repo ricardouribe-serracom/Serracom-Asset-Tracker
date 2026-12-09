@@ -287,6 +287,7 @@ body{padding-top:env(safe-area-inset-top,0px)}
 .sfield input.masked{-webkit-text-security:disc;text-security:disc;letter-spacing:.15em}
 .slinks{display:flex;flex-wrap:wrap;gap:2px 16px}
 .filters2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.filters2 label:nth-child(3){grid-column:1/-1}
 .filters2 label{display:grid;gap:4px;font-size:13px;font-weight:500;min-width:0}
 .filters2 select{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px}
 .site-pick input{text-transform:uppercase}
@@ -838,7 +839,7 @@ function wireSite(id){
 }
 
 /* inventory + asset transfer */
-var invFilter="All", invModel="All", invQuery="", receiving=null;
+var invFilter="All", invModel="All", invCond="All", invQuery="", receiving=null;
 /* A radio already in the app, found by its T-Mobile asset tag (this market first). */
 function findByAsset(a){ a=SN(a); if(!a||a==="NA") return null; var hit=null, ms=[cur].concat(Object.keys(MARKETS).filter(function(m){return m!==cur;}));
   ms.forEach(function(m){ (data[m].inv||[]).forEach(function(r){ if(!hit&&SN(r.asset)===a) hit={m:m,r:r}; }); }); return hit; }
@@ -864,16 +865,17 @@ function viewInventory(){
     '<div class="photos"><label>Serial tag photo (required)<input id="xfPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="xfPhB">Add photo</span><img class="thumb" id="xfPhP" alt="Serial tag photo" hidden><span class="hint" id="xfPhH">Comes from your scan, or tap to take one</span></label></div>'+
     '<label id="xfRmaL" hidden>RMA #<input id="xfRma" type="text" class="mono" placeholder="If you have one" autocomplete="off" autocapitalize="characters"><span class="hint">Ship date is saved automatically</span></label>'+
   '</div><div id="xfErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="xfBtn">'+(rc?'Receive':'Transfer')+'</button></div></form></section>'+
-  (inv?'<section><div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' inventory</h2><p id="invCount"></p></div><div class="controls"><div class="srow"><input class="search mono" id="invSearch" type="text" placeholder="Search or check a serial, asset or site" aria-label="Search or check a radio" value="'+esc(invQuery)+'" autocomplete="off" autocapitalize="characters">'+scanButton("invSearch","any")+'</div><div id="chkOut"></div><div class="filters2"><label>Location<select id="invLocSel"></select></label><label>Radio type<select id="invModelSel"></select></label></div></div><p id="invCheck" class="note" hidden></p><div class="list" id="invList"></div></section>'
+  (inv?'<section><div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' inventory</h2><p id="invCount"></p></div><div class="controls"><div class="srow"><input class="search mono" id="invSearch" type="text" placeholder="Search or check a serial, asset or site" aria-label="Search or check a radio" value="'+esc(invQuery)+'" autocomplete="off" autocapitalize="characters">'+scanButton("invSearch","any")+'</div><div id="chkOut"></div><div class="filters2"><label>Location<select id="invLocSel"></select></label><label>Radio type<select id="invModelSel"></select></label><label>Condition<select id="invCondSel"></select></label></div></div><p id="invCheck" class="note" hidden></p><div class="list" id="invList"></div></section>'
      :'<section><div class="state"><h2>No '+esc(MARKETS[cur].name)+' inventory yet</h2><p>Scan the first radio in with Asset Transfer above.</p></div></section>');
   wireScan(app); wireReturnAll();
   var $=function(id){ return document.getElementById(id); };
   if(rc) $("rcCancel").onclick=function(){ receiving=null; render(); };
-  scanHooks.invSearch=function(r){ var s=$("invSearch"); s.value=r.value; invQuery=r.value; invFilter="All"; invModel="All"; drawInv(); drawCheck(); };
+  scanHooks.invSearch=function(r){ var s=$("invSearch"); s.value=r.value; invQuery=r.value; invFilter="All"; invModel="All"; invCond="All"; drawInv(); drawCheck(); };
   if(inv){ drawInv(); drawCheck();
     var s=$("invSearch"); s.addEventListener("input",function(){ var p=parseScan(s.value); if(p) s.value=p.sn; invQuery=s.value; drawInv(); drawCheck(); });
     $("invLocSel").addEventListener("change",function(){ invFilter=$("invLocSel").value; drawInv(); });
     $("invModelSel").addEventListener("change",function(){ invModel=$("invModelSel").value; drawInv(); });
+    $("invCondSel").addEventListener("change",function(){ invCond=$("invCondSel").value; drawInv(); });
     $("invList").addEventListener("change",onMove);
     $("invList").addEventListener("click",onReportBad); }
   [].forEach.call(document.querySelectorAll('input[name="xfDest"]'),function(x){ x.addEventListener("change",function(){ $("xfRmaL").hidden=x.value!=="TELLWORKS"||!x.checked; }); });
@@ -925,10 +927,13 @@ function drawInv(){
   var inv=data[cur].inv; if(!inv||!document.getElementById("invList")) return; var locs=locsFor(cur), q=SN(invQuery), other=cur==="AU"?"HN":"AU";
   var models=[]; inv.forEach(function(r){ if(models.indexOf(r.model)<0) models.push(r.model); }); models.sort();
   if(invModel!=="All"&&models.indexOf(invModel)<0) invModel="All";
-  var inLoc=function(r){ return invFilter==="All"||r.loc===invFilter; }, inModel=function(r){ return invModel==="All"||r.model===invModel; };
-  document.getElementById("invLocSel").innerHTML=["All"].concat(locs.filter(function(l){return inv.some(function(r){return r.loc===l;});})).map(function(f){ var n=inv.filter(function(r){ return (f==="All"||r.loc===f)&&inModel(r); }).length; return '<option value="'+esc(f)+'"'+(f===invFilter?' selected':'')+'>'+esc(f==="All"?"All locations":title(f))+' ('+n+')</option>'; }).join("");
-  document.getElementById("invModelSel").innerHTML=["All"].concat(models).map(function(md){ var n=inv.filter(function(r){ return (md==="All"||r.model===md)&&inLoc(r); }).length; return '<option value="'+esc(md)+'"'+(md===invModel?' selected':'')+'>'+esc(md==="All"?"All radios":md)+' ('+n+')</option>'; }).join("");
-  var list=inv.filter(function(r){ return inLoc(r)&&inModel(r)&&(!q||r.sn.indexOf(q)>=0||(r.asset||"").indexOf(q)>=0||(r.site||"").indexOf(q)>=0||(r.rma||"").toUpperCase().indexOf(q)>=0); }).sort(function(a,b){return a.model.localeCompare(b.model)||a.sn.localeCompare(b.sn);});
+  var conds=["GOOD"]; inv.forEach(function(r){ if(conds.indexOf(r.status)<0) conds.push(r.status); });
+  if(invCond!=="All"&&conds.indexOf(invCond)<0) invCond="All";
+  var inLoc=function(r){ return invFilter==="All"||r.loc===invFilter; }, inModel=function(r){ return invModel==="All"||r.model===invModel; }, inCond=function(r){ return invCond==="All"||r.status===invCond; };
+  document.getElementById("invCondSel").innerHTML=["All"].concat(conds).map(function(c){ var n=inv.filter(function(r){ return (c==="All"||r.status===c)&&inLoc(r)&&inModel(r); }).length; return '<option value="'+esc(c)+'"'+(c===invCond?' selected':'')+'>'+esc(c==="All"?"Any condition":title(c))+' ('+n+')</option>'; }).join("");
+  document.getElementById("invLocSel").innerHTML=["All"].concat(locs.filter(function(l){return inv.some(function(r){return r.loc===l;});})).map(function(f){ var n=inv.filter(function(r){ return (f==="All"||r.loc===f)&&inModel(r)&&inCond(r); }).length; return '<option value="'+esc(f)+'"'+(f===invFilter?' selected':'')+'>'+esc(f==="All"?"All locations":title(f))+' ('+n+')</option>'; }).join("");
+  document.getElementById("invModelSel").innerHTML=["All"].concat(models).map(function(md){ var n=inv.filter(function(r){ return (md==="All"||r.model===md)&&inLoc(r)&&inCond(r); }).length; return '<option value="'+esc(md)+'"'+(md===invModel?' selected':'')+'>'+esc(md==="All"?"All radios":md)+' ('+n+')</option>'; }).join("");
+  var list=inv.filter(function(r){ return inLoc(r)&&inModel(r)&&inCond(r)&&(!q||r.sn.indexOf(q)>=0||(r.asset||"").indexOf(q)>=0||(r.site||"").indexOf(q)>=0||(r.rma||"").toUpperCase().indexOf(q)>=0); }).sort(function(a,b){return a.model.localeCompare(b.model)||a.sn.localeCompare(b.sn);});
   document.getElementById("invCount").textContent=list.length+" of "+plural(inv.length,"radio");
   var ckEl=document.getElementById("invCheck"); if(ckEl){ var here=invFilter!=="All"&&invFilter!=="SITE"&&invFilter!=="TELLWORKS"?inv.filter(function(r){return r.loc===invFilter&&inModel(r);}):[];
     var today=here.filter(function(r){ return r.checked&&daysAgo(r.checked)<1; }).length;
