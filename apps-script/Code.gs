@@ -221,6 +221,7 @@ function getData(token, sitesKey) {
   var ss = book_(), user = who_(ss, token), sk = sitesKey_(ss);
   addNewModels_(ss);
   migrateAntennas_(ss);
+  try { processTellworksChecks_(ss); } catch (e) { console.log('Tellworks check: ' + e); }
   var out = { user: user, team: readTeam_(ss).map(function (m) { return { email: m.email, name: m.name, truck: m.truck, market: m.market, role: m.role }; }),
     lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, boxPhoto: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
   Object.keys(MARKETS).forEach(function (m) {

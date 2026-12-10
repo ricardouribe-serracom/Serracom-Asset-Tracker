@@ -43,6 +43,7 @@ function ingestMail(key, items) {
     lock.releaseLock();
   }
   if (out.dupSn.length) dupSnAlert_(ss, out.dupSn);
+  try { out.tellworks = processTellworksChecks_(ss); } catch (e) { out.tellworksError = String(e); }
   return JSON.stringify(out);
 }
 
@@ -248,4 +249,68 @@ function closeChatOrder(token, market, tms, serial, value, asEmail) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- Tellworks daily check ---------- */
+/**
+ * The daily Tellworks check adds a row (TMS #, SEEN ON) to the "Tellworks Check" tab for each TMS
+ * found under Pending Returns in Tellworks (= Tellworks has the part). Every mail-feed run (10 min)
+ * closes those orders out: the red tag (if any) and the CHAT order line get RETURNED ON/BY, and the
+ * radio moves to TELLWORKS in inventory. RESULT says what happened.
+ */
+var TW_CHECK_TAB = 'Tellworks Check';
+function processTellworksChecks_(ss) {
+  var sh = ss.getSheetByName(TW_CHECK_TAB);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  var h = headers_(sh), ti = h.indexOf('TMS #'), ri = ensureCol_(sh, 'RESULT') - 1, done = 0;
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(sh.getLastColumn(), ri + 1)).getValues();
+  if (!rows.some(function (row) { return String(row[ti] || '').trim() && !String(row[ri] || '').trim(); })) return 0;
+  var co = ss.getSheetByName(CHAT_ORDERS_TAB);
+  if (!co) return 0;
+  var user = { email: 'Tellworks check' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var ch = headers_(co), cTms = ch.indexOf('TMS #'), cSn = ch.indexOf('EXPECTED SERIAL #'), cMk = ch.indexOf('MARKET');
+    var cOn = ensureCol_(co, 'RETURNED ON'), cBy = ensureCol_(co, 'RETURNED BY');
+    var cv = co.getRange(2, 1, co.getLastRow() - 1, co.getLastColumn()).getValues();
+    rows.forEach(function (row, i) {
+      var tms = String(row[ti] || '').trim().toUpperCase();
+      if (!tms || String(row[ri] || '').trim()) return;
+      var res;
+      var k = -1;
+      for (var j = 0; j < cv.length; j++) if (String(cv[j][cTms]).trim().toUpperCase() === tms) { k = j; break; }
+      if (k < 0) res = 'TMS not in CHAT Orders';
+      else if (String(cv[k][cOn - 1]).trim()) res = 'Already returned';
+      else {
+        var r = k + 2, sn = String(cv[k][cSn] || '').trim(), mk = String(cv[k][cMk] || '').trim().toUpperCase(), why = 'Returned & closed out (' + tms + ', Tellworks check)';
+        co.getRange(r, cOn).setValue(new Date()); co.getRange(r, cBy).setValue(byLine_(user));
+        res = 'Closed';
+        if (sn && MARKETS[mk]) {
+          var c = MARKETS[mk], b = null, bad = ss.getSheetByName(c.bad);
+          if (bad) {
+            var bh = headers_(bad), snCol = findCol_(bh, ['SERIAL NUMBER']) + 1, boxCol = findCol_(bh, ['CHAT ORDER SUBMITTED?']) + 1;
+            var br = snCol > 0 ? findSerialRow_(bad, sn, snCol - 1) : -1;
+            if (br > 1) b = { sh: bad, r: br, boxCol: boxCol };
+          }
+          if (b) {
+            var onC = ensureCol_(b.sh, 'RETURNED ON');
+            if (!String(b.sh.getRange(b.r, onC).getValue()).trim()) {
+              b.sh.getRange(b.r, onC).setValue(new Date());
+              b.sh.getRange(b.r, ensureCol_(b.sh, 'RETURNED BY')).setValue(byLine_(user));
+              b.sh.getRange(b.r, ensureCol_(b.sh, 'RETURN TMS #')).setValue(tms);
+              if (b.boxCol > 0 && b.sh.getRange(b.r, b.boxCol).getValue() !== true) b.sh.getRange(b.r, b.boxCol).setValue(true);
+            }
+            res += ' · red tag';
+          } else b = { sh: co, r: r };
+          if (orderToTellworks_(ss, user, c, b, sn, true, why)) res += ' · moved to Tellworks';
+        }
+        done++;
+      }
+      sh.getRange(i + 2, ri + 1).setValue(res + ' · ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'M/d h:mm a'));
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  return done;
 }
