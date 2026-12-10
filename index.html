@@ -200,6 +200,8 @@ form textarea{min-height:64px;resize:vertical}
 .formerr{background:var(--crit-soft);color:var(--crit);border-radius:8px;padding:10px 12px;font-size:14px}
 .row{grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .row .main,.row .sub{grid-column:1}
+.row .hist,.row .acts{grid-column:1/-1}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .row .move{grid-column:2;grid-row:1/span 2;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:13px;max-width:44vw}
 .tag img.ph{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--chip)}
 .btn.sm{padding:5px 10px;font-size:13px}
@@ -451,6 +453,7 @@ function errText(e){
   if(m.indexOf("NOT_FOUND")>=0) return "That row moved in the sheet. Refresh and try again.";
   if(m.indexOf("BAD_SERIAL")>=0) return "Serials use only letters and numbers.";
   if(m.indexOf("NO_TAB:")>=0) return "The sheet is missing the \""+after("NO_TAB:")+"\" tab. Run setupTabs again.";
+  if(m.indexOf("NOT_INSTALLED")>=0) return "That radio isn't installed anymore. Refresh and try again.";
   if(m.indexOf("CONS_STORE_ONLY")>=0) return "Consumables stay in the warehouse now. Red tags take them from there.";
   if(m.indexOf("NEED_BOX_PHOTO")>=0) return "New radio: scan the T-Mobile asset tag, or add a photo of the asset sticker on its box.";
   if(m.indexOf("MISSING:photo")>=0) return "Add a photo of the serial tag.";
@@ -1127,6 +1130,17 @@ function viewInstall(){
   });
   drawInstalled();
   $("instSec").addEventListener("input",function(e){ if(e.target.id!=="instQ") return; instQuery=e.target.value; drawInstalledList(); });
+  $("instSec").addEventListener("click",function(e){ var b=e.target.closest("[data-iedit],[data-iundo]"); if(!b) return;
+    var r=(data[cur].inv||[]).filter(function(x){ return String(x.row)===(b.dataset.iedit||b.dataset.iundo); })[0]; if(!r) return;
+    if(b.dataset.iundo){ var who=r.by?nameOf(r.by):"the installer";
+      if(!window.confirm("Delete the install of "+r.sn+" at "+(r.site||"no site")+"?\n\nThe radio goes back to "+who+"'s truck so it can be installed again at the right site.")) return;
+      b.disabled=true; b.textContent="Deleting…";
+      run("undoInstall",token,cur,r.row,r.sn).then(function(res){ toast("Install deleted. "+r.sn+" is back on "+title(res.to||"the truck")); return load(true); })
+        .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); b.disabled=false; b.textContent="Delete install"; });
+      return; }
+    editOverlay("Change the site for "+r.sn,{site:r.site||""},function(v,done){
+      run("editInstallSite",token,cur,r.row,r.sn,v.site).then(function(){ done(); toast(r.sn+" is now at "+v.site); return load(true); }).catch(function(err){ done(errText(err)); }); });
+  });
 }
 function drawInstalled(){
   var sec=document.getElementById("instSec"); if(!sec) return;
@@ -1146,7 +1160,8 @@ function drawInstalledList(){
     var here=tags.filter(function(t){ return r.site&&t.site===r.site; });
     var hist=here.length? '<div class="hist">Red tags at this site: '+here.slice(0,3).map(function(t){ return '<span class="mono">'+esc(t.badSn)+'</span> '+esc(fmtDate(t.date)); }).join(" · ")+(here.length>3?' · +'+(here.length-3)+' more':'')+'</div>' : '';
     return '<div class="row inst"><div class="main"><span class="site-id">'+esc(r.site||"No site")+'</span><span class="model">'+esc(r.model)+'</span><span class="mono">'+esc(r.sn)+'</span></div>'+
-      '<div class="sub"><span>'+(r.at?'Installed '+fmtDate(r.at):'Install date not recorded')+(r.by?' by '+esc(nameOf(r.by)):'')+(r.photo?' · <a href="'+esc(r.photo)+'" target="_blank" rel="noopener">Photo</a>':'')+'</span>'+(r.asset&&r.asset!=="NA"?'<span class="mono">'+esc(r.asset)+'</span>':'')+'</div>'+hist+'</div>'; }).join("")
+      '<div class="sub"><span>'+(r.at?'Installed '+fmtDate(r.at):'Install date not recorded')+(r.by?' by '+esc(nameOf(r.by)):'')+(r.photo?' · <a href="'+esc(r.photo)+'" target="_blank" rel="noopener">Photo</a>':'')+'</span>'+(r.asset&&r.asset!=="NA"?'<span class="mono">'+esc(r.asset)+'</span>':'')+'</div>'+hist+
+      (isMgr?'<div class="acts"><button class="btn quiet sm" type="button" data-iedit="'+r.row+'">Edit site</button><button class="btn quiet sm del" type="button" data-iundo="'+r.row+'">Delete install</button></div>':'')+'</div>'; }).join("")
     : '<div class="empty">'+(q?'No installs match.':'Nothing installed yet. Installs show up here.')+'</div>';
 }
 
@@ -1190,6 +1205,7 @@ function viewTags(){
 /** Order submitted / undo / order returned buttons on red tag cards (Red tags and Tellworks tabs). */
 function tagClicks(e){
     var db=e.target.closest("[data-del]"); if(db) return delTag(db);
+    var eb=e.target.closest("[data-tedit]"); if(eb) return editTag(eb);
     var cb=e.target.closest("[data-close]");
     if(cb){ var tc=data[cur].tags.filter(function(x){return String(x.row)===cb.dataset.close;})[0]; if(!tc) return; var cv=cb.dataset.val==="1", hit=chatFor(tc), tms=cv?(hit[0]?hit[0].tms:""):"";
       cb.disabled=true; cb.textContent="Saving…";
@@ -1329,7 +1345,7 @@ function tagCard(t){
     : s==="ordered"? '<span class="pill warn">Pending return'+(t.orderedOn?' · ordered '+esc(fmtDate(t.orderedOn)):'')+'</span>'+closeBtn(t)+(isMgr?'<button class="btn quiet sm" type="button" data-order="'+t.row+'" data-val="0">Undo order</button>':'')
     : s==="open"? '<span class="pill bad">Order not submitted</span>'+(isMgr?'<button class="btn red sm" type="button" data-order="'+t.row+'" data-val="1">Mark order submitted</button>':'')
     : '<span class="pill warn">Not on Bad Radios list</span>';
-  if(isMgr) status+=delBtn(t);
+  if(isMgr) status+=editBtn(t.row)+delBtn(t);
   var inst=(data[cur].inv||[]).filter(function(r){ return r.loc==="SITE"&&r.site===t.site; });
   return '<article class="tag'+(s==="closed"?" done":"")+'"><div class="t1"><span class="site">'+esc(t.site)+'</span>'+(t.model?'<span class="model">'+esc(t.model)+'</span>':"")+'<span class="date">'+fmtDate(t.date)+(t.by?" · "+esc(t.by):"")+'</span></div>'+
     '<dl><dt>Faulty SN</dt><dd class="mono">'+esc(t.badSn)+'</dd>'+(inst.length&&curView!=="tellworks"?'<dt>At site now</dt><dd class="mono">'+inst.map(function(r){return esc(r.sn);}).join(", ")+'</dd>':'')+(t.asset&&t.asset!=="NA"?'<dt>Asset</dt><dd class="mono">'+esc(t.asset)+'</dd>':'')+
@@ -1338,6 +1354,31 @@ function tagCard(t){
 }
 
 /** Managers: delete button for one red tag part / consumable entry. */
+function editBtn(rows){ return '<button class="btn quiet sm" type="button" data-tedit="'+rows+'">Edit site / INC</button>'; }
+function ceditBtn(x){ return '<button class="btn quiet sm" type="button" data-cedit="'+x.row+'">Edit site / INC</button>'; }
+/** Small form in a pop-up: Site ID (and INC # when given). save(values, done) calls done() or done(error). */
+function editOverlay(head,vals,save){
+  var o=scanOverlay('<h3>'+esc(head)+'</h3><form id="edF" novalidate style="display:grid;gap:12px">'+
+    '<label>Site ID<input id="edSite" class="mono" autocapitalize="characters" autocomplete="off" value="'+esc(vals.site||"")+'"></label>'+
+    ('inc' in vals?'<label>Ticket (INC #)<input id="edInc" class="mono" autocapitalize="characters" autocomplete="off" value="'+esc(vals.inc||"")+'"></label>':'')+
+    '<div id="edErr" class="formerr" hidden></div><div style="display:flex;gap:8px"><button class="btn red" type="submit" id="edBtn">Save</button><button class="btn quiet" type="button" id="edX">Cancel</button></div></form>');
+  var $=function(id){return document.getElementById(id);};
+  $("edX").onclick=closeScan;
+  $("edF").addEventListener("submit",function(e){ e.preventDefault();
+    var v={site:SN($("edSite").value)}; if($("edInc")) v.inc=SN($("edInc").value);
+    if(!/^[A-Z0-9]{5,12}$/.test(v.site)){ $("edErr").hidden=false; $("edErr").textContent="Type the full site ID, like AU02218A."; return; }
+    var w=otherMarketSite(v.site); if(w){ $("edErr").hidden=false; $("edErr").textContent=wrongMarketMsg(w); return; }
+    $("edBtn").disabled=true; $("edBtn").textContent="Saving…";
+    save(v,function(err){ if(!err){ closeScan(); return; } $("edErr").hidden=false; $("edErr").textContent=err; $("edBtn").disabled=false; $("edBtn").textContent="Save"; }); });
+  return o; }
+function editTag(b){
+  var rows=b.dataset.tedit.split(","), g=data[cur].tags.filter(function(t){ return rows.indexOf(String(t.row))>=0; }); if(!g.length) return;
+  editOverlay("Fix the red tag"+(g.length>1?" ("+g.length+" parts)":" for "+g[0].badSn),{site:g[0].site,inc:g[0].ticket},function(v,done){
+    run("editRedTag",token,cur,"tag",g.map(function(t){ return {row:t.row,key:t.badSn}; }),v.site,v.inc).then(function(){ done(); toast("Red tag updated"); return load(true); }).catch(function(err){ done(errText(err)); }); }); }
+function editCons(b){
+  var x=data[cur].cons.filter(function(y){return String(y.row)===b.dataset.cedit;})[0]; if(!x) return;
+  editOverlay("Fix "+x.qty+" × "+x.item,{site:x.site,inc:x.ticket},function(v,done){
+    run("editRedTag",token,cur,"cons",(x.rows&&x.rows.length?x.rows:[x.row]).map(function(r){ return {row:r,key:x.item}; }),v.site,v.inc).then(function(){ done(); toast("Updated"); return load(true); }).catch(function(err){ done(errText(err)); }); }); }
 function delBtn(t){ return '<button class="btn quiet sm del" type="button" data-del="'+t.row+'">Delete</button>'; }
 function cdelBtn(x){ return '<button class="btn quiet sm del" type="button" data-cdel="'+x.row+'">Delete</button>'; }
 /** Asks first, then deletes. Rows go to the Deleted Red Tags tab in the sheet; inventory and stock aren't changed. */
@@ -1370,7 +1411,7 @@ function groupTagCard(g){
       '<div class="gp2"><span>'+(t.sector?esc(title(t.sector))+' · ':'')+esc(t.reason||"Not given")+'</span><span>'+btn+(isMgr?delBtn(t):'')+'</span></div>'+tmsHtml(t)+
       ((t.notes&&t.notes.toLowerCase()!==t.reason.toLowerCase())||ph||(t.asset&&t.asset!=="NA")?'<details><summary>Notes and photos</summary><p>'+(t.asset&&t.asset!=="NA"?'Asset <span class="mono">'+esc(t.asset)+'</span>. ':'')+esc(t.notes||"")+'</p>'+(ph?'<p>'+ph+'</p>':'')+'</details>':'')+'</div>'; }).join("");
   return '<article class="tag'+(open||pend?'':' done')+'"><div class="t1"><span class="site">'+esc(t0.site)+'</span><span class="model">'+g.length+' parts</span><span class="date">'+fmtDate(t0.date)+(t0.by?" · "+esc(t0.by):"")+'</span></div>'+
-    '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':pend?' · '+pend+' pending return':' · all returned')+'</p>'+rows+'</article>';
+    '<p class="gsub"><span class="mono">'+esc(t0.ticket||"No ticket")+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':pend?' · '+pend+' pending return':' · all returned')+(isMgr?' '+editBtn(g.map(function(t){return t.row;}).join(",")):'')+'</p>'+rows+'</article>';
 }
 
 /* ---------- slanted 1D barcodes (e.g. pink T-Mobile asset tags, Code 128) ---------- */
@@ -2250,6 +2291,7 @@ function wireConsList(){
   document.getElementById("consSec").addEventListener("click",function(e){
     var ch=e.target.closest(".chip"); if(ch){ consFilter=ch.dataset.f; drawCons(); return; }
     var dl=e.target.closest("[data-cdel]"); if(dl) return delCons(dl);
+    var ce=e.target.closest("[data-cedit]"); if(ce) return editCons(ce);
     var o=e.target.closest("[data-corder]"); if(!o) return;
     var x=data[cur].cons.filter(function(y){return String(y.row)===o.dataset.corder;})[0]; if(!x) return; var val=o.dataset.val==="1"; o.disabled=true; o.textContent="Saving…";
     run("setConsOrdered",token,cur,x.rows.length===1?x.row:x.rows,val).then(function(){ toast(val?"Order submitted for "+x.qty+" × "+x.item:x.item+" moved back to open"); return load(true); })
@@ -2262,7 +2304,7 @@ function groupConsCard(g){
     '<p class="gsub"><span class="mono">'+esc(x0.ticket)+'</span>'+(open?' · <span class="err">'+open+' need'+(open===1?'s':'')+' order</span>':' · all submitted')+'</p>'+
     g.map(function(x){ var st=x.ordered?'<span class="pill good">Submitted</span>':'<span class="pill bad">Needs order</span>';
       var btn=!isMgr?'':x.ordered?'<button class="btn quiet sm" type="button" data-corder="'+x.row+'" data-val="0">Undo</button>':'<button class="btn red sm" type="button" data-corder="'+x.row+'" data-val="1">Mark order submitted</button>';
-      return '<div class="gp"><div class="gp1"><span><b>'+x.qty+' ×</b> '+esc(x.item)+'</span>'+st+'</div><div class="gp2"><span>'+(x.sector?esc(title(x.sector))+' · ':'')+esc(x.reason)+'</span><span>'+btn+(isMgr?cdelBtn(x):'')+'</span></div>'+
+      return '<div class="gp"><div class="gp1"><span><b>'+x.qty+' ×</b> '+esc(x.item)+'</span>'+st+'</div><div class="gp2"><span>'+(x.sector?esc(title(x.sector))+' · ':'')+esc(x.reason)+'</span><span>'+btn+(isMgr?ceditBtn(x)+cdelBtn(x):'')+'</span></div>'+
         (x.notes||x.photo?'<details><summary>Notes and photo</summary><p>'+esc(x.notes||"")+'</p>'+(x.photo?'<p><a href="'+esc(x.photo)+'" target="_blank" rel="noopener">Photo</a></p>':'')+'</details>':'')+'</div>'; }).join("")+'</article>';
 }
 function drawCons(){
@@ -2277,7 +2319,7 @@ function drawCons(){
         : '<span class="pill bad">Order not submitted</span>'+(isMgr?'<button class="btn red sm" type="button" data-corder="'+x.row+'" data-val="1">Mark order submitted</button>':'');
       return '<article class="tag'+(x.ordered?" done":"")+'"><div class="t1"><span class="site">'+esc(x.site)+'</span><span class="model">'+x.qty+' ×</span><span class="date">'+fmtDate(x.date)+(x.by?" · "+esc(x.by):"")+'</span></div>'+
         '<dl><dt>Part</dt><dd>'+esc(x.item)+'</dd>'+(x.sector?'<dt>Sector</dt><dd>'+esc(title(x.sector))+'</dd>':'')+'<dt>Reason</dt><dd>'+esc(x.reason)+(x.notes?" · "+esc(x.notes):"")+'</dd><dt>Ticket</dt><dd class="mono">'+esc(x.ticket)+'</dd></dl>'+
-        '<div class="t3">'+st+(isMgr?cdelBtn(x):'')+(x.photo?'<a href="'+esc(x.photo)+'" target="_blank" rel="noopener">Photo</a>':'')+'</div></article>'; }).join("") : '<div class="empty">'+(cs.length?'Nothing here right now.':'No consumables logged yet.')+'</div>')+'</div>'+
+        '<div class="t3">'+st+(isMgr?ceditBtn(x)+cdelBtn(x):'')+(x.photo?'<a href="'+esc(x.photo)+'" target="_blank" rel="noopener">Photo</a>':'')+'</div></article>'; }).join("") : '<div class="empty">'+(cs.length?'Nothing here right now.':'No consumables logged yet.')+'</div>')+'</div>'+
     chatExportHtml();
   var ce=document.getElementById("chatExport"); if(ce) ce.onclick=exportChat;
 }

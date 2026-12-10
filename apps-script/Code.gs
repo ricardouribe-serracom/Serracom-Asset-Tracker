@@ -62,6 +62,9 @@ var API_FNS = {
   setOrdered: function (a) { return setOrdered(a[0], a[1], a[2], a[3], a[4]); },
   deleteRedTag: function (a) { return deleteRedTag(a[0], a[1], a[2], a[3]); },
   deleteConsumable: function (a) { return deleteConsumable(a[0], a[1], a[2], a[3]); },
+  undoInstall: function (a) { return undoInstall(a[0], a[1], a[2], a[3]); },
+  editInstallSite: function (a) { return editInstallSite(a[0], a[1], a[2], a[3], a[4]); },
+  editRedTag: function (a) { return editRedTag(a[0], a[1], a[2], a[3], a[4], a[5]); },
   receiveOrder: function (a) { return receiveOrder(a[0], a[1], a[2], a[3], a[4]); },
   transferRadio: function (a) { return transferRadio(a[0], a[1], a[2]); },
   installRadio: function (a) { return installRadio(a[0], a[1], a[2]); },
@@ -763,6 +766,75 @@ function deleteRedTag(token, market, tagRow, badSn) {
   } finally {
     lock.releaseLock();
   }
+}
+/* ---------- Managers: fix installs and red tags ---------- */
+/** The installed radio at inventory row `invRow` (serial checked), or throws. */
+function installedRow_(sh, invRow, sn) {
+  var col = function (n) { return invCol_(sh, n); }; invRow = Number(invRow);
+  if (!(invRow >= 2 && invRow <= sh.getLastRow()) || norm_(sh.getRange(invRow, col('SERIAL NUMBER')).getValue()) !== norm_(sn)) throw new Error('NOT_FOUND');
+  if (String(sh.getRange(invRow, col('LOCATION')).getValue()).trim().toUpperCase() !== 'SITE') throw new Error('NOT_INSTALLED');
+  return invRow;
+}
+/** Delete an install done to the wrong site: the radio goes back to the truck of whoever installed it, so they can install it again. */
+function undoInstall(token, market, invRow, sn) {
+  var ss = book_(), user = who_(ss, token), c = market_(market);
+  requireManager_(user);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = invSheet_(ss, c), col = function (n) { return invCol_(sh, n); }, r = installedRow_(sh, invRow, sn);
+    var site = String(sh.getRange(r, col('NOTES')).getValue()).trim(), by = String(sh.getRange(r, col('LAST MOVED BY')).getValue()).trim().toLowerCase();
+    var p = readTeam_(ss).filter(function (x) { return String(x.email).toLowerCase() === by; })[0], dest = (p && p.truck) || c.store;
+    sh.getRange(r, col('LOCATION')).setValue(dest); sh.getRange(r, col('NOTES')).setValue('');
+    stampRow_(sh, r, user);
+    logMove_(ss, c, { loc: dest, sn: norm_(sn), model: sh.getRange(r, col('RADIO')).getValue(), asset: String(sh.getRange(r, col('ASSET NUMBER')).getValue()).replace(/^NA$/, ''),
+      by: byLine_(user), photo: '', notes: 'Install at ' + (site || 'no site') + ' deleted by a manager. Back to ' + dest + ' to install again' });
+    return JSON.stringify({ ok: true, to: dest });
+  } finally { lock.releaseLock(); }
+}
+/** Change the site an installed radio is at. */
+function editInstallSite(token, market, invRow, sn, site) {
+  var ss = book_(), user = who_(ss, token), c = market_(market);
+  requireManager_(user);
+  site = String(site || '').trim().toUpperCase(); if (!/^[A-Z0-9]{5,12}$/.test(site)) throw new Error('MISSING:site');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = invSheet_(ss, c), col = function (n) { return invCol_(sh, n); }, r = installedRow_(sh, invRow, sn), old = String(sh.getRange(r, col('NOTES')).getValue()).trim();
+    sh.getRange(r, col('NOTES')).setValue(site);
+    logMove_(ss, c, { loc: 'SITE', sn: norm_(sn), model: sh.getRange(r, col('RADIO')).getValue(), asset: '', by: byLine_(user), photo: '', notes: 'Site changed from ' + (old || 'none') + ' to ' + site + ' by a manager' });
+    addSite_(ss, site, market, user);
+    return JSON.stringify({ ok: true });
+  } finally { lock.releaseLock(); }
+}
+/** Change the site ID and/or INC # on red tag rows. kind 'tag' (asseted, rows + serials) or 'cons' (consumable rows + item).
+    The Bad Radios tab follows by formula; a pulled radio's "Pulled from <site>" note follows too. */
+function editRedTag(token, market, kind, items, site, ticket) {
+  var ss = book_(), user = who_(ss, token), c = market_(market);
+  requireManager_(user);
+  site = String(site || '').trim().toUpperCase(); ticket = String(ticket || '').trim().toUpperCase();
+  if (!site && !ticket) throw new Error('MISSING:site');
+  if (site && !/^[A-Z0-9]{5,12}$/.test(site)) throw new Error('MISSING:site');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = ss.getSheetByName(kind === 'cons' ? c.cons : c.tags); if (!sh) throw new Error('NO_TAB');
+    var h = headers_(sh), si = findCol_(h, ['SITE ID']), ii = findCol_(h, ['INC #', 'INC # / TT NUMBER']),
+      ki = kind === 'cons' ? findCol_(h, ['CONSUMABLE']) : findCol_(h, ['SERIAL NUMBER OR ASSET IF NO SN', 'SERIAL NUMBER']), last = sh.getLastRow(), moved = [];
+    [].concat(items || []).forEach(function (it) {
+      var r = Number(it.row); if (!(r >= 2 && r <= last) || norm_(sh.getRange(r, ki + 1).getValue()) !== norm_(it.key)) throw new Error('NOT_FOUND');
+      var old = String(sh.getRange(r, si + 1).getValue()).trim();
+      if (site) sh.getRange(r, si + 1).setValue(site);
+      if (ticket) sh.getRange(r, ii + 1).setValue(ticket);
+      if (kind !== 'cons' && site && old && old !== site) moved.push([norm_(it.key), old]);
+    });
+    if (moved.length) {   // the pulled radio's inventory note
+      var inv = invSheet_(ss, c), col = function (n) { return invCol_(inv, n); }, n = inv.getLastRow() - 1;
+      if (n > 0) {
+        var sns = inv.getRange(2, col('SERIAL NUMBER'), n, 1).getValues(), notes = inv.getRange(2, col('NOTES'), n, 1).getValues();
+        moved.forEach(function (m) { for (var i = 0; i < n; i++) if (norm_(sns[i][0]) === m[0] && String(notes[i][0]).trim() === 'Pulled from ' + m[1]) inv.getRange(i + 2, col('NOTES')).setValue('Pulled from ' + site); });
+      }
+    }
+    if (site) addSite_(ss, site, market, user);
+    return JSON.stringify({ ok: true });
+  } finally { lock.releaseLock(); }
 }
 /** Managers: delete a consumable red tag entry (its rows). Stock isn't changed. */
 function deleteConsumable(token, market, rows, item) {
