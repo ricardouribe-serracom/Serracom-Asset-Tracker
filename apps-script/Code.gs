@@ -223,7 +223,7 @@ function getData(token, sitesKey) {
   migrateAntennas_(ss);
   try { processTellworksChecks_(ss); } catch (e) { console.log('Tellworks check: ' + e); }
   var out = { user: user, team: readTeam_(ss).map(function (m) { return { email: m.email, name: m.name, truck: m.truck, market: m.market, role: m.role }; }),
-    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, boxPhoto: true, consStoreOnly: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
+    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, boxPhoto: true, consStoreOnly: true, alarms: readTab_(ss, ALARMS_TAB), chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
   Object.keys(MARKETS).forEach(function (m) {
     var c = MARKETS[m];
     out.markets[m] = { tags: readTab_(ss, c.tags), bad: readTab_(ss, c.bad), inv: readTab_(ss, c.inv), cons: readTab_(ss, c.cons), stock: readTab_(ss, c.stock) };
@@ -283,8 +283,27 @@ function redTagAlert_(ss, user, f, kind) {
   } catch (e) { console.log('alert failed: ' + e); }
 }
 
+/* Alarms tab: leads pick the alarm and the failure reason comes from it (Dec 10, not turned on in the app yet).
+   Columns: ALARM | FAILURE REASON | APPLIES TO | NOTES. The tab is the source of truth, so the reason is set here, not trusted from the phone. */
+var ALARMS_TAB = 'Alarms';
+function alarmReason_(ss, alarm) {
+  var t = readTab_(ss, ALARMS_TAB), want = String(alarm || '').trim().toUpperCase(), hit = '';
+  if (!t || !t.length) return '';
+  var h = t[0].map(function (x) { return String(x).trim().toUpperCase(); }), ai = h.indexOf('ALARM'), ri = h.indexOf('FAILURE REASON');
+  t.slice(1).forEach(function (r) { if (!hit && String(r[ai]).trim().toUpperCase() === want) hit = String(r[ri] || '').trim(); });
+  return hit;
+}
+/** f.alarm (picked from the list) → f.reason from the Alarms tab, and the alarm leads the ALARM NOTES. "OTHER" keeps the lead's own reason. */
+function applyAlarm_(ss, f) {
+  var alarm = String(f.alarm || '').trim().toUpperCase();
+  if (!alarm) return;
+  if (alarm !== 'OTHER') { var r = alarmReason_(ss, alarm); if (r) f.reason = r; }
+  var extra = String(f.notes || '').trim();
+  f.notes = alarm === 'OTHER' ? extra : alarm + (extra ? ' · ' + extra : '');
+}
 function submitRedTag(token, f) {
   var ss = book_(), user = actAs_(ss, who_(ss, token), f.as), c = market_(f.market);
+  applyAlarm_(ss, f);
   if (user.forName) f.notes = (f.notes ? f.notes + ' · ' : '') + 'Logged by ' + user.name + ' for ' + user.forName;
   ['site', 'ticket', 'model', 'badSn', 'reason', 'notes'].forEach(function (k) {
     if (!String(f[k] || '').trim()) throw new Error('MISSING:' + k);
@@ -468,6 +487,7 @@ function consStoreOnly_(ss, props) {
 }
 function submitConsumable(token, f) {
   var ss = book_(), user = actAs_(ss, who_(ss, token), f.as), c = market_(f.market);
+  applyAlarm_(ss, f);
   if (user.forName) f.notes = (f.notes ? f.notes + ' · ' : '') + 'Logged by ' + user.name + ' for ' + user.forName;
   ['site', 'ticket', 'item', 'reason', 'sector', 'notes'].forEach(function (k) {
     if (!String(f[k] || '').trim()) throw new Error('MISSING:' + k);
