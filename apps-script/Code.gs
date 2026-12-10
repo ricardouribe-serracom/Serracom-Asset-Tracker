@@ -222,7 +222,7 @@ function getData(token, sitesKey) {
   addNewModels_(ss);
   migrateAntennas_(ss);
   var out = { user: user, team: readTeam_(ss).map(function (m) { return { email: m.email, name: m.name, truck: m.truck, market: m.market, role: m.role }; }),
-    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
+    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, boxPhoto: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
   Object.keys(MARKETS).forEach(function (m) {
     var c = MARKETS[m];
     out.markets[m] = { tags: readTab_(ss, c.tags), bad: readTab_(ss, c.bad), inv: readTab_(ss, c.inv), cons: readTab_(ss, c.cons), stock: readTab_(ss, c.stock) };
@@ -774,6 +774,7 @@ function badRow_(ss, c, tagRow, badSn) {
 function transferRadio(token, market, d) {
   var ss = book_(), user = actAs_(ss, who_(ss, token), d && d.as), c = market_(market);
   if (d && d.photo && d.photo.data) d.photoUrl = savePhoto_(d.photo, norm_(d.sn) + ' transfer ' + stamp_(ss));
+  if (d && d.boxPhoto && d.boxPhoto.data) d.boxPhotoUrl = savePhoto_(d.boxPhoto, norm_(d.sn) + ' box asset sticker ' + stamp_(ss));
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -807,13 +808,16 @@ function transfer_(ss, user, c, d) {
     action = 'moved';
   } else {
     if (!asset && !d.noAsset) throw new Error('NEED_ASSET');
+    // Every model has a T-Mobile asset sticker except AEHC (virtual asset #). Sticker missing on the radio: a photo of the one on its box.
+    if (!asset && norm_(d.model) !== 'AEHC' && !d.boxPhotoUrl) throw new Error('NEED_BOX_PHOTO');
     r = nextInvRow_(sh);
     sh.getRange(r, col('STATUS')).setValue('GOOD');
     sh.getRange(r, col('SERIAL NUMBER')).setValue(sn);
     sh.getRange(r, col('LOCATION')).setValue(dest);
     sh.getRange(r, col('DATE OF SCAN')).setValue(new Date());
     if (d.scan) sh.getRange(r, col('SCANNED SN')).setValue(String(d.scan));
-    if (!asset && d.noAsset) asset = 'NA';
+    if (!asset && d.noAsset && !d.boxPhotoUrl) asset = 'NA';
+    if (d.boxPhotoUrl) { ensureCol_(sh, 'ASSET BOX PHOTO'); sh.getRange(r, col('ASSET BOX PHOTO')).setValue(d.boxPhotoUrl); }
     action = 'added';
   }
   if (d.model && !String(sh.getRange(r, col('RADIO')).getValue()).trim()) sh.getRange(r, col('RADIO')).setValue(d.model);
