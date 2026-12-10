@@ -1918,7 +1918,7 @@ function addPart(kind,replace){
   var fs=box.querySelector('.part[data-i="'+i+'"]');
   if(kind==="cons"){
     fs._setC=function(d){ photos["c"+i]=d; $("cPh_"+i+"p").src="data:image/jpeg;base64,"+d; $("cPh_"+i+"p").hidden=false; $("cPh_"+i+"b").textContent="Replace photo"; saveDraftSoon(); };
-    $("cItem_"+i).addEventListener("change",function(){ var c=data.cons.filter(function(x){return x.name===$("cItem_"+i).value;})[0]; $("cItem_"+i+"Hint").textContent=c&&c.part?c.part:""; });
+    $("cItem_"+i).addEventListener("change",function(){ var c=data.cons.filter(function(x){return x.name===$("cItem_"+i).value;})[0]; $("cItem_"+i+"Hint").textContent=c&&c.part?c.part:""; sfpDefaults(i); });
     $("cPh_"+i+"b").addEventListener("click",function(e){ e.preventDefault(); $("cPh_"+i).click(); });
     $("cPh_"+i).addEventListener("change",function(){ var f=$("cPh_"+i).files[0]; if(!f) return; shrink(f).then(function(d){ fs._setC(d); }).catch(function(){}); return; shrink(f).then(function(d){ photos["c"+i]=d; $("cPh_"+i+"p").src="data:image/jpeg;base64,"+d; $("cPh_"+i+"p").hidden=false; $("cPh_"+i+"b").textContent="Replace photo"; }).catch(function(){ toast("That photo couldn't be read. Try another."); }); });
   } else {
@@ -2051,6 +2051,11 @@ function wireLogForm(){
 function recentTag(sn){ var since=Date.now()-30*864e5, hit=null;
   Object.keys(MARKETS).forEach(function(m){ (data[m]&&data[m].tags||[]).forEach(function(t){ if(t.badSn===sn&&t.date&&t.date.getTime()>=since&&(!hit||t.date>hit.date)) hit=t; }); });
   return hit; }
+/** 1310 SFP consumable red tags: same pre-fill as AOSD (Unstable/Resets, RX POWER LEVEL TOO LOW), editable. */
+function sfpDefaults(i){ var it=document.getElementById("cItem_"+i), rs=document.getElementById("cReason_"+i), nt=document.getElementById("cNotes_"+i); if(!it||!rs||!nt) return;
+  if(/1310/.test(it.value)){ if(!rs.value) rs.value=AOSD_REASON; if(!S(nt.value)) nt.value=AOSD_NOTES; }
+  else if(rs.value===AOSD_REASON&&S(nt.value)===AOSD_NOTES){ rs.value=""; nt.value=""; } else if(S(nt.value)===AOSD_NOTES) nt.value="";
+  saveDraftSoon(); }
 /** AOSD red tags: pre-fill Unstable/Resets and "RX POWER LEVEL TOO LOW" when those are empty; both stay editable.
  * Switching away from AOSD clears them again if nobody changed them. */
 var AOSD_REASON="Unstable/Resets", AOSD_NOTES="RX POWER LEVEL TOO LOW";
