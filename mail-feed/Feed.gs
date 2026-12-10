@@ -22,6 +22,7 @@ function setup() {
 
 function sendNew() {
   var label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
+  var filed = GmailApp.getUserLabelByName('Serracom CHAT Orders') || GmailApp.createLabel('Serracom CHAT Orders');
   var threads = GmailApp.search(QUERY, 0, 30);
   threads.forEach(function (th) {
     var items = th.getMessages().map(function (m) {
@@ -33,5 +34,7 @@ function sendNew() {
     var out = {}; try { out = JSON.parse(res.getContentText()); } catch (e) { out = { ok: false, error: res.getContentText().slice(0, 200) }; }
     if (!out.ok) { console.log('Not sent: ' + th.getFirstMessageSubject() + ' · ' + out.error); return; }
     th.addLabel(label);
+    // keep forwarded Serracom emails out of the inbox, filed under their own label
+    if (/@serracom\.com/i.test(th.getMessages()[0].getFrom())) { th.addLabel(filed); th.moveToArchive(); }
   });
 }
