@@ -223,7 +223,7 @@ function getData(token, sitesKey) {
   migrateAntennas_(ss);
   try { processTellworksChecks_(ss); } catch (e) { console.log('Tellworks check: ' + e); }
   var out = { user: user, team: readTeam_(ss).map(function (m) { return { email: m.email, name: m.name, truck: m.truck, market: m.market, role: m.role }; }),
-    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, boxPhoto: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
+    lookup: readTab_(ss, 'Lookup'), consList: readTab_(ss, CONS_LIST_TAB), extraPhotos: true, leadTruck: true, boxPhoto: true, consStoreOnly: true, chatParts: readTab_(ss, CHAT_PARTS_TAB), chatSettings: readTab_(ss, CHAT_SETTINGS_TAB), chatOrders: readTab_(ss, CHAT_ORDERS_TAB), settings: readTab_(ss, SETTINGS_TAB), sites: sitesKey && sitesKey === sk ? null : readTab_(ss, SITES_TAB), sitesKey: sk, markets: {}, locations: {}, models: [], tz: ss.getSpreadsheetTimeZone(), book: ss.getName() };
   Object.keys(MARKETS).forEach(function (m) {
     var c = MARKETS[m];
     out.markets[m] = { tags: readTab_(ss, c.tags), bad: readTab_(ss, c.bad), inv: readTab_(ss, c.inv), cons: readTab_(ss, c.cons), stock: readTab_(ss, c.stock) };
@@ -278,7 +278,7 @@ function redTagAlert_(ss, user, f, kind) {
       subject: 'Red tag ' + f.market + ' ' + f.site + ' ' + f.ticket + ' (' + lines.length + (lines.length > 1 ? ' parts' : kind === 'cons' ? ' consumable' : ' part') + ')',
       name: 'Serracom Inventory Tracker',
       body: who + ' made a red tag.\n\nSite: ' + f.site + '\nTicket: ' + f.ticket + '\n\n' + lines.join('\n') +
-        (shortTxt ? '\n\nHeads up, not picked up in the app first:\n  - ' + shortTxt.split('\n').join('\n  - ') : '') + '\n\nOpen the app to mark the order submitted.'
+        (shortTxt ? '\n\nHeads up, warehouse count was short:\n  - ' + shortTxt.split('\n').join('\n  - ') : '') + '\n\nOpen the app to mark the order submitted.'
     });
   } catch (e) { console.log('alert failed: ' + e); }
 }
@@ -427,31 +427,45 @@ function stockAt_(st, loc) {
   });
   return out;
 }
-/** A red tag put consumables up at a site: take them off the lead's truck; anything the truck doesn't have comes from the shop.
-    Returns how many came from the shop. */
+/** A red tag put consumables up at a site. Consumables are kept in the warehouse only (Dec 10), so they come off the warehouse count.
+    If the warehouse count was short, the manager is told in the red tag email. Returns that note, or ''. */
 function installFromTruck_(ss, c, user, item, qty, site, note, entry, group) {
-  var st = ss.getSheetByName(c.stock); if (!st) return 0;
-  var truck = String(truckOf_(user) || '').trim().toUpperCase(), store = String(c.store).toUpperCase();
-  var have = truck ? Math.max(0, stockAt_(st, truck)[String(item).toUpperCase()] || 0) : qty;
-  var fromTruck = Math.min(have, qty), short = qty - fromTruck;
-  var h = headers_(st), rows = [], now = new Date();
-  var add = function (n, from, extra) {
-    var r = blankRow_(h.length), put = function (k, v) { var i = findCol_(h, [k]); if (i >= 0) r[i] = v; };
-    put('TIMESTAMP', now); put('CONSUMABLE', item); put('QTY', n); put('FROM', from); put('TO', 'SITE'); put('ACTION', 'INSTALL');
-    put('SITE ID', site); put('NOTES', note + extra); put('BY', user.email); put('ENTRY ID', entry || '');
-    rows.push(r);
-  };
-  if (fromTruck > 0) add(fromTruck, truck || store, '');
-  if (short > 0) add(short, store, truck ? ' · taken from shop (not picked up in app)' : '');
-  if (rows.length) writeRowsGps_(st, h, rows);
-  if (short > 0 && truck) {   // tell the manager in the red tag email
-    var msg = short + ' x ' + item + ' taken from shop (' + (user.forName || user.name) + ' had ' + have + ' on the truck)';
+  var st = ss.getSheetByName(c.stock); if (!st) return '';
+  var store = String(c.store).toUpperCase(), have = Math.max(0, stockAt_(st, store)[String(item).toUpperCase()] || 0);
+  var h = headers_(st), r = blankRow_(h.length), put = function (k, v) { var i = findCol_(h, [k]); if (i >= 0) r[i] = v; };
+  put('TIMESTAMP', new Date()); put('CONSUMABLE', item); put('QTY', qty); put('FROM', store); put('TO', 'SITE'); put('ACTION', 'INSTALL');
+  put('SITE ID', site); put('NOTES', note + (have < qty ? ' · warehouse count was ' + have : '')); put('BY', user.email); put('ENTRY ID', entry || '');
+  writeRowsGps_(st, h, [r]);
+  if (have < qty) {   // tell the manager in the red tag email
+    var msg = qty + ' x ' + item + ' used, but the warehouse count was ' + have + '. Recount it with Set a count.';
     if (group) { var ca = CacheService.getScriptCache(), k = 'short_' + group; ca.put(k, ((ca.get(k) || '') + '\n' + msg).trim(), 3600); }
     return msg;
   }
   return '';
 }
-
+/** One time (Dec 10): consumables are warehouse only. Whatever is still counted on trucks goes back to the warehouse count. */
+function consStoreOnly_(ss, props) {
+  if (props.getProperty('CONS_STORE_ONLY') === '1') return;
+  Object.keys(MARKETS).forEach(function (m) {
+    var c = MARKETS[m], st = ss.getSheetByName(c.stock); if (!st || st.getLastRow() < 2) return;
+    var h = headers_(st), store = String(c.store).toUpperCase(), locs = {}, fi = findCol_(h, ['FROM']), ti = findCol_(h, ['TO']);
+    st.getRange(2, 1, st.getLastRow() - 1, h.length).getValues().forEach(function (r) { [r[fi], r[ti]].forEach(function (l) { l = String(l).trim().toUpperCase(); if (l) locs[l] = 1; }); });
+    var rows = [], now = new Date();
+    Object.keys(locs).filter(function (l) { return l !== store && l !== 'SITE' && l !== 'NEW STOCK'; }).forEach(function (loc) {
+      var have = stockAt_(st, loc);
+      Object.keys(have).forEach(function (it) {
+        var q = have[it]; if (!q) return;
+        var r = blankRow_(h.length), put = function (k, v) { var i = findCol_(h, [k]); if (i >= 0) r[i] = v; };
+        put('TIMESTAMP', now); put('CONSUMABLE', it); put('BY', 'app');
+        if (q > 0) { put('QTY', q); put('FROM', loc); put('TO', store); put('ACTION', 'MOVE'); put('NOTES', 'Consumables are warehouse only now: moved back from ' + loc); }
+        else { put('QTY', 0); put('TO', loc); put('ACTION', 'COUNT'); put('NOTES', 'Consumables are warehouse only now: ' + loc + ' was ' + q + ', set to 0'); }
+        rows.push(r);
+      });
+    });
+    if (rows.length) st.getRange(st.getLastRow() + 1, 1, rows.length, h.length).setValues(rows);
+  });
+  props.setProperty('CONS_STORE_ONLY', '1');
+}
 function submitConsumable(token, f) {
   var ss = book_(), user = actAs_(ss, who_(ss, token), f.as), c = market_(f.market);
   if (user.forName) f.notes = (f.notes ? f.notes + ' · ' : '') + 'Logged by ' + user.name + ' for ' + user.forName;
@@ -478,8 +492,8 @@ function submitConsumable(token, f) {
     var rows = []; for (var q = 0; q < qty; q++) rows.push(row.slice());
     var r = nextRow_(sh, 1);
     sh.getRange(r, 1, qty, row.length).setValues(rows);
-    // the replacement went up at the site: install it there and take it off the lead's truck (or the shop) in the same step
-    var from = (truckOf_(user) || c.store).toUpperCase();
+    // the replacement went up at the site: install it there and take it off the warehouse count in the same step
+    var from = String(c.store).toUpperCase();
     f.short = installFromTruck_(ss, c, user, f.item, qty, f.site, 'Red tag ' + f.ticket, entry, f.group);
     addSite_(ss, f.site, f.market, user);
     redTagAlert_(ss, user, f, 'cons');
@@ -500,7 +514,8 @@ function moveConsumable(token, f) {
   if (action === 'COUNT') { requireManager_(user); if (!(qty >= 0 && qty <= 9999)) throw new Error('BAD_QTY'); }
   else if (!(qty >= 1 && qty <= 200)) throw new Error('BAD_QTY');
   var mine = truckOf_(user), from = String(f.from || '').trim().toUpperCase(), to = String(f.to || '').trim().toUpperCase();
-  if (action === 'NEW') { from = 'NEW STOCK'; to = to || c.store; }
+  if (action === 'NEW') { from = 'NEW STOCK'; to = c.store; }   // consumables are warehouse only
+  if (action === 'MOVE' && user.role !== 'MANAGER') throw new Error('CONS_STORE_ONLY');
   if (action === 'INSTALL') { if (!f.site) throw new Error('MISSING:site'); to = 'SITE'; from = from || mine || c.store; }
   if (action === 'COUNT') { from = ''; if (!to) throw new Error('MISSING:location'); }
   if (action === 'MOVE' && (!from || !to || from === to)) throw new Error('MISSING:location');
@@ -1272,6 +1287,7 @@ function addNewModels_(ss) {
       }
       props.setProperty('AOSD_CONS', '1');
     }
+    consStoreOnly_(ss, props);
     Object.keys(MARKETS).forEach(function (m) {
       var st2 = ss.getSheetByName(MARKETS[m].stock);
       if (!st2) {

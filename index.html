@@ -451,6 +451,7 @@ function errText(e){
   if(m.indexOf("NOT_FOUND")>=0) return "That row moved in the sheet. Refresh and try again.";
   if(m.indexOf("BAD_SERIAL")>=0) return "Serials use only letters and numbers.";
   if(m.indexOf("NO_TAB:")>=0) return "The sheet is missing the \""+after("NO_TAB:")+"\" tab. Run setupTabs again.";
+  if(m.indexOf("CONS_STORE_ONLY")>=0) return "Consumables stay in the warehouse now. Red tags take them from there.";
   if(m.indexOf("NEED_BOX_PHOTO")>=0) return "New radio: scan the T-Mobile asset tag, or add a photo of the asset sticker on its box.";
   if(m.indexOf("MISSING:photo")>=0) return "Add a photo of the serial tag.";
   if(m.indexOf("MISSING:notes")>=0) return "Add the alarm notes.";
@@ -489,7 +490,7 @@ function build(r){
     r.chatOrders.slice(1).forEach(function(x){ var tms=H(x[oi("TMS #")]); if(!/^TMS\d+/.test(tms)) return;
       out.chatOrders.push({tms:tms,conf:S(x[oi("CONF #")]),market:H(x[oi("MARKET")]),site:SN(x[oi("SITE ID")]),inc:H(x[oi("INC #")]),desc:S(x[oi("DESCRIPTION")]),ret:H(x[oi("RETURN")])==="YES",
         asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")]),returnedBy:S(x[oi("RETURNED BY")])}); }); }
-  out.extraPhotos=!!r.extraPhotos; out.leadTruck=!!r.leadTruck; out.boxPhoto=!!r.boxPhoto;
+  out.extraPhotos=!!r.extraPhotos; out.leadTruck=!!r.leadTruck; out.boxPhoto=!!r.boxPhoto; out.consStoreOnly=!!r.consStoreOnly;
   out.cons=[];
   if(r.consList&&r.consList.length>1){ var ch2=r.consList[0].map(H), cn2=hidx(ch2,["NAME"]), cc2=hidx(ch2,["CATEGORY"]), cp2=hidx(ch2,["PART NAME"]), ct2=hidx(ch2,["TECHNOLOGIES"]), ca2=hidx(ch2,["AU RESTING STOCK"]), ch3=hidx(ch2,["HN RESTING STOCK"]);
     r.consList.slice(1).forEach(function(x){ var n=S(x[cn2]); if(n) out.cons.push({name:n,cat:S(x[cc2])||"Other",part:S(x[cp2]),tech:ct2>=0?S(x[ct2]):"",au:ca2>=0?x[ca2]:"",hn:ch3>=0?x[ch3]:""}); }); }
@@ -1108,7 +1109,7 @@ function viewInstall(){
     if(rs.error) return show(rs.error);
     if(!site) return show("Add the site ID.");
     var hit=findRadio(sn), d={as:asWho(),sn:sn,site:site,typed:typedList([[sf,"serial"],[af,"asset tag"]]).concat(snDmg("in")?["SN sticker missing/damaged"]:[])};
-    if((hit?hit.r.model:$("inModel").value)==="AOSD"&&CONS_MODELS.indexOf("AOSD")>=0) return show("No need to install AOSDs here. The AOSD red tag takes 1 off your truck and installs it at the site.");
+    if((hit?hit.r.model:$("inModel").value)==="AOSD"&&CONS_MODELS.indexOf("AOSD")>=0) return show("No need to install AOSDs here. The AOSD red tag installs 1 at the site for you.");
     if(hit){
       if(hit.m!==cur) return show(sn+" is listed in "+hit.m+" inventory. Switch to "+hit.m+" at the top.");
       if(hit.r.loc==="SITE"&&hit.r.site) return show(sn+" is already installed at "+hit.r.site+".");
@@ -1354,6 +1355,8 @@ function delCons(b){
   run("deleteConsumable",token,cur,x.rows&&x.rows.length?x.rows:[x.row],x.item).then(function(){ toast(x.qty+" × "+x.item+" deleted"); return load(true); })
     .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); b.disabled=false; b.textContent="Delete"; });
 }
+/** Where consumables come from on a red tag: the warehouse (consumables are warehouse only once the back end says so). */
+function consFrom(){ return data.consStoreOnly?MARKETS[cur].store:(myTruck()||MARKETS[cur].store); }
 /** Keeps sheet order; rows with the same non-empty key (a red tag with several parts) come out together. */
 function groupBy(list,keyOf){ var out=[], at={}; list.forEach(function(x){ var k=keyOf(x); if(k&&at[k]!=null){ out[at[k]].push(x); return; } if(k) at[k]=out.length; out.push([x]); }); return out; }
 /** One card per site for a red tag with several parts: each part keeps its own status and order button. */
@@ -1905,7 +1908,7 @@ function logFormHtml(){
     '<div id="logErr" class="formerr" hidden></div>'+
     '<div class="f2">'+siteField("lSite")+
       '<label>Ticket (INC #)<input id="lTicket" type="text" class="mono" placeholder="INC130236867" autocomplete="off" autocapitalize="characters"><span class="hint"></span></label></div>'+
-    '<p class="note">Site and ticket once, then a part for each one you pulled. Asseted parts move to '+esc(title(myTruck()||MARKETS[cur].store))+' marked bad. Consumables and the replacement AOSD are installed at the site and taken off '+esc(title(myTruck()||MARKETS[cur].store))+'.</p>'+
+    '<p class="note">Site and ticket once, then a part for each one you pulled. Asseted parts move to '+esc(title(myTruck()||MARKETS[cur].store))+' marked bad. Consumables and the replacement AOSD are installed at the site and taken off '+esc(title(consFrom()))+'.</p>'+
     '<div id="parts"></div><div class="addrow"><button class="btn quiet" type="button" id="addAsset">+ Add asseted part</button><button class="btn quiet" type="button" id="addCons">+ Add consumable</button></div>'+
     '<p id="draftNote" class="note draft" hidden><span></span> <button type="button" class="linkbtn" id="draftClear">Clear form</button></p>'+
     '<div class="actions"><button class="btn red" type="submit" id="logBtn">Create red tag</button></div></form></section>';
@@ -2041,7 +2044,7 @@ function wireLogForm(){
       return save(cl.fn,[token,f],cl.label).then(function(r){ last=r; return next(); }); };
     var hasCons=calls.some(function(x){return x.fn==="submitConsumable";}), hasAsset=calls.some(function(x){return x.fn==="submitRedTag";});
     next().then(function(r){ clearDraft(); tagFilter="open"; consFilter="open"; return load(true).then(function(){ render();
-        savedMsg(r,"Red tag created for "+site+(calls.length>1?" with "+calls.length+" parts":"")+"."+(hasCons?" Consumables installed and taken off "+title(myTruck()||MARKETS[cur].store)+".":""));
+        savedMsg(r,"Red tag created for "+site+(calls.length>1?" with "+calls.length+" parts":"")+"."+(hasCons?" Consumables installed and taken off "+title(consFrom())+".":""));
         var t=document.getElementById(hasAsset?"tagSec":"consSec"); if(t) t.scrollIntoView({behavior:"smooth"}); }); })
       .catch(function(e2){ if(isAuthErr(e2)) return signedOut("Sign in again to continue."); show((k>1?"Saved "+(k-1)+" of "+calls.length+". Part "+k+": ":"")+errText(e2)); btn.disabled=false; btn.textContent="Create red tag";
         for(var d=0; d<k-1; d++){ var fs=document.querySelectorAll("#parts .part")[0]; if(fs) fs.remove(); } });
@@ -2142,21 +2145,22 @@ function wireReturnAll(){ var b=document.getElementById("retAll"); if(!b) return
 }; }
 function viewConsInventory(){
   var truck=myTruck(), store=MARKETS[cur].store, opts=consOptions("");
-  app.innerHTML=liveLine()+returnAllHtml("cons")+'<section><div class="sec-h"><h2>Consumables to warehouse/truck</h2><p>Counted by quantity. Nothing to scan</p></div><form id="cxForm" novalidate>'+
+  var only=!!data.consStoreOnly;
+  app.innerHTML=liveLine()+(only?'':returnAllHtml("cons"))+'<section><div class="sec-h"><h2>'+(only?'New consumable stock':'Consumables to warehouse/truck')+'</h2><p>'+(only?'Received parts go into '+esc(title(store))+'. Red tags take them from there':'Counted by quantity. Nothing to scan')+'</p></div><form id="cxForm" novalidate>'+
     '<div class="f2"><label>Consumable<select id="cxItem"><option value="">'+(opts?'Choose consumable':'No list yet (Consumables List tab)')+'</option>'+opts+'</select><span class="hint" id="cxHint"></span></label>'+
     '<label>Quantity<input id="cxQty" type="number" inputmode="numeric" min="1" max="200" value="1"><span class="hint"></span></label></div>'+
-    '<fieldset class="dest"><legend>What are you doing?</legend><div class="seg" style="grid-template-columns:1fr 1fr 1fr">'+
+    (only?'<input type="radio" name="cxAct" value="new" checked hidden>':'<fieldset class="dest"><legend>What are you doing?</legend><div class="seg" style="grid-template-columns:1fr 1fr 1fr">'+
       '<label><input type="radio" name="cxAct" value="new"'+(truck?'':' checked')+'><span>New stock in<small>Received → Shop</small></span></label>'+
       '<label><input type="radio" name="cxAct" value="pick"'+(truck?' checked':' disabled')+'><span>Pick up<small>'+(truck?'Shop → '+esc(title(truck)):'No truck on Team tab')+'</small></span></label>'+
-      '<label><input type="radio" name="cxAct" value="drop"'+(truck?'':' disabled')+'><span>Drop off<small>'+(truck?esc(title(truck))+' → Shop':'No truck on Team tab')+'</small></span></label></div></fieldset>'+
+      '<label><input type="radio" name="cxAct" value="drop"'+(truck?'':' disabled')+'><span>Drop off<small>'+(truck?esc(title(truck))+' → Shop':'No truck on Team tab')+'</small></span></label></div></fieldset>')+
     '<div id="cxErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="cxBtn">Save</button></div></form></section>'+
     (isMgr?'<section><div class="sec-h"><h2>Set a count</h2><p>Managers: after a physical count, set what\'s really there</p></div><form id="ccForm" novalidate><div class="f2">'+
       '<label>Consumable<select id="ccItem"><option value="">Choose consumable</option>'+opts+'</select></label>'+
-      '<label>Location<select id="ccLoc">'+locsFor(cur).filter(function(l){return l!=="SITE"&&l!=="TELLWORKS";}).map(function(l){return '<option value="'+esc(l)+'">'+esc(title(l))+'</option>';}).join("")+'</select></label>'+
+      '<label>Location<select id="ccLoc">'+locsFor(cur).filter(function(l){return l!=="SITE"&&l!=="TELLWORKS"&&(!only||l===store);}).map(function(l){return '<option value="'+esc(l)+'">'+esc(title(l))+'</option>';}).join("")+'</select></label>'+
       '<label>Count<input id="ccQty" type="number" inputmode="numeric" min="0" max="9999" value="0"></label></div>'+
       '<div id="ccErr" class="formerr" hidden></div><div class="actions"><button class="btn quiet" type="submit" id="ccBtn">Set count</button></div></form></section>':'')+
     '<section id="cxStock" class="spares"></section><section id="cxHist" class="spares"></section>';
-  wireReturnAll();
+  if(!only) wireReturnAll();
   var $=function(id){return document.getElementById(id);};
   $("cxItem").addEventListener("change",function(){ var c=data.cons.filter(function(x){return x.name===$("cxItem").value;})[0]; $("cxHint").textContent=c&&c.part?c.part:""; });
   $("cxForm").addEventListener("submit",function(e){ e.preventDefault();
@@ -2164,7 +2168,7 @@ function viewConsInventory(){
     if(!item) return show("Choose the consumable."); if(!(qty>=1&&qty<=200)) return show("Quantity must be a number from 1 to 200."); if(!act) return show("Choose pick up, drop off or new stock.");
     var f={as:asWho(),market:cur,item:item,qty:qty,action:act==="new"?"NEW":"MOVE",from:act==="pick"?store:act==="drop"?truck:"",to:act==="pick"?truck:store};
     var btn=$("cxBtn"); btn.disabled=true; btn.textContent="Saving…"; err.hidden=true;
-    save("moveConsumable",[token,f],qty+" × "+item).then(function(r){ return load(true).then(function(){ render(); savedMsg(r,qty+" × "+item+(act==="pick"?" to "+title(truck):act==="drop"?" to the shop":" added to the shop")+"."); }); })
+    save("moveConsumable",[token,f],qty+" × "+item).then(function(r){ return load(true).then(function(){ render(); savedMsg(r,qty+" × "+item+(act==="pick"?" to "+title(truck):act==="drop"?" to the shop":" added to "+title(store))+"."); }); })
       .catch(function(e2){ if(isAuthErr(e2)) return signedOut("Sign in again to continue."); show(errText(e2)); btn.disabled=false; btn.textContent="Save"; });
   });
   if($("ccForm")) $("ccForm").addEventListener("submit",function(e){ e.preventDefault();
