@@ -195,7 +195,7 @@ function saveWot_(ss, m) {
  */
 function closeOut(token, market, tagRow, badSn, value, tms, asEmail) {
   var ss = book_(), real = who_(ss, token), user = actAs_(ss, real, asEmail), c = market_(market);
-  if (!value) requireManager_(real);
+  requireManager_(real); // managers mark returns (and undo them)
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -226,7 +226,7 @@ function closeOut(token, market, tagRow, badSn, value, tms, asEmail) {
  */
 function closeChatOrder(token, market, tms, serial, value, asEmail) {
   var ss = book_(), real = who_(ss, token), user = actAs_(ss, real, asEmail), c = market_(market);
-  if (!value) requireManager_(real);
+  requireManager_(real); // managers mark returns (and undo them)
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {

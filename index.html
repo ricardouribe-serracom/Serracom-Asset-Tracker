@@ -1176,7 +1176,7 @@ function tmsHtml(t){ var s=tagState(t); if(s!=="ordered"&&s!=="closed") return "
       (o.dup?'<br><span class="err">Serial '+esc(o.serial)+' is also on '+esc(o.dup.replace(/^Also on /,''))+'</span>':'')+'</p>'; }).join("")+
     (h.length>1?'<p class="tms err">This radio is on '+h.length+' CHAT orders. Check which TMS to use before closing out.</p>':''); }
 function closeBtn(t){ var s=tagState(t);
-  if(s==="ordered") return '<button class="btn red sm" type="button" data-close="'+t.row+'" data-val="1">Order returned</button>';
+  if(s==="ordered"&&isMgr) return '<button class="btn red sm" type="button" data-close="'+t.row+'" data-val="1">Order returned</button>';
   if(s==="closed"&&isMgr) return '<button class="btn quiet sm" type="button" data-close="'+t.row+'" data-val="0">Undo close out</button>';
   return ''; }
 function viewTags(){
@@ -1227,7 +1227,7 @@ function chatOnlyCard(o){ var now=new Date(), late=!o.returned&&o.returnBy&&o.re
   return '<article class="tag"><div class="t1"><b>'+esc(o.tms)+'</b> · '+esc(o.site||"No site")+'</div>'+
     '<dl class="ck-dl"><dt>Faulty SN</dt><dd class="mono">'+esc(o.serial)+'</dd>'+(o.desc?'<dt>Part</dt><dd>'+esc(o.desc)+'</dd>':'')+
     (o.returned?'<dt>Returned</dt><dd>'+esc(fmtDate(o.returned))+(o.returnedBy?' · '+esc(o.returnedBy):'')+'</dd>':(o.returnBy?'<dt>Return by</dt><dd'+(late?' style="color:var(--red,#c00);font-weight:600"':'')+'>'+esc(fmtDate(o.returnBy))+(late?' (late)':'')+'</dd>':''))+'</dl>'+
-    '<div class="t3">'+(o.returned?(isMgr?'<button class="btn quiet sm" type="button" data-chatret="'+esc(o.tms)+'" data-sn="'+esc(o.serial)+'" data-val="0">Undo close out</button>':''):'<button class="btn red sm" type="button" data-chatret="'+esc(o.tms)+'" data-sn="'+esc(o.serial)+'" data-val="1">Order returned</button>')+'</div></article>'; }
+    '<div class="t3">'+(o.returned?(isMgr?'<button class="btn quiet sm" type="button" data-chatret="'+esc(o.tms)+'" data-sn="'+esc(o.serial)+'" data-val="0">Undo close out</button>':''):(isMgr?'<button class="btn red sm" type="button" data-chatret="'+esc(o.tms)+'" data-sn="'+esc(o.serial)+'" data-val="1">Order returned</button>':''))+'</div></article>'; }
 function chatOnlyClick(b){ var v=b.dataset.val==="1", tms=b.dataset.chatret, sn=b.dataset.sn; b.disabled=true; b.textContent="Saving…";
   run("closeChatOrder",token,cur,tms,sn,v,asWho()).then(function(){ toast(v?sn+" returned on "+tms+". Moved to Tellworks":"Undone. "+sn+" is back on pending return"); return load(true); })
     .catch(function(err){ if(isAuthErr(err)) return signedOut("Sign in again to continue."); toast(errText(err)); b.disabled=false; b.textContent=v?"Order returned":"Undo close out"; }); }
@@ -1260,7 +1260,7 @@ function drawTellworks(){
   var list=tg.filter(function(t){ return twFilter==="all"||tagState(t)===twFilter; });
   list= twFilter==="ordered"? list.slice().sort(function(a,b){ return due(a)-due(b); }) : list.slice().reverse();
   sec.innerHTML='<div class="sec-h"><h2>'+esc(MARKETS[cur].name)+' Tellworks</h2><p>Orders submitted · return the bad radio</p></div>'+
-    (late?'<p class="banner">'+plural(late,"radio")+' past the return date. Drop off at Tellworks, then tap Order returned.</p>':'')+
+    (late?'<p class="banner">'+plural(late,"radio")+' past the return date. '+(isMgr?'Drop off at Tellworks, then tap Order returned.':'Get them to Tellworks.')+'</p>':'')+
     '<div class="chips" style="margin:8px 0"><button type="button" class="chip" data-f="ordered" aria-pressed="'+(twFilter==="ordered")+'">Pending return ('+n.ordered+')</button><button type="button" class="chip" data-f="closed" aria-pressed="'+(twFilter==="closed")+'">Returned ('+n.closed+')</button><button type="button" class="chip" data-f="all" aria-pressed="'+(twFilter==="all")+'">All</button></div>'+
     '<div class="tags">'+(list.length? groupBy(list,function(t){return t.group;}).map(function(g){ return g.length>1?groupTagCard(g):tagCard(g[0]); }).join("") : (coList.length?'':'<div class="empty">'+(filtering?'No orders match.':twFilter==="ordered"?'Nothing waiting to be returned.':'Nothing here yet.')+'</div>'))+'</div>'+
     (coList.length?'<div class="sec-h" style="margin-top:16px"><h2>CHAT orders with no red tag</h2><p>On a CHAT order but never red tagged in the app</p></div><div class="tags">'+coList.map(chatOnlyCard).join("")+'</div>':'');
