@@ -894,7 +894,7 @@ function viewInventory(){
       (isMgr&&data.leadTruck&&leadTrucks().length?'<label style="grid-column:1/-1"><input type="radio" name="xfDest" value="LEAD"><span>A lead\'s truck<small>For managers: straight to their truck</small></span></label>':'')+
 
     '</div></fieldset>'+
-    '<div class="photos"><label>Serial tag photo (required)<input id="xfPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="xfPhB">Add photo</span><img class="thumb" id="xfPhP" alt="Serial tag photo" hidden><span class="hint" id="xfPhH">Comes from your scan, or tap to take one</span></label></div>'+
+    '<div class="photos"><label>Serial tag photo (required)<input id="xfPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="xfPhB">Add photo</span><img class="thumb" id="xfPhP" alt="Serial tag photo" hidden><span class="hint" id="xfPhH">Comes from your scan, or tap to take one</span></label></div>'+snDmgHtml("xf")+
     (isMgr&&data.leadTruck?'<label id="xfLeadL" hidden>Lead\'s truck<select id="xfLead"><option value="">Choose a lead</option>'+leadTrucks().map(function(p){ return '<option value="'+esc(p.truck)+'">'+esc(p.name)+' · '+esc(title(p.truck))+'</option>'; }).join("")+'</select></label>':'')+
     '<label id="xfRmaL" hidden>RMA #<input id="xfRma" type="text" class="mono" placeholder="If you have one" autocomplete="off" autocapitalize="characters"><span class="hint">Ship date is saved automatically</span></label>'+
   '</div><div id="xfErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="xfBtn">'+(rc?'Receive':'Transfer')+'</button></div></form></section>'+
@@ -947,8 +947,8 @@ function viewInventory(){
     if(!hit&&!m) return bad("Choose the radio model.");
     if(!hit&&!a&&!noTag) return bad("Scan the T-Mobile asset tag, or tick \"No asset tag on this radio\".");
     var dupA=findAsset(a,v); if(dupA) return bad("Asset tag "+a+" is already on radio "+dupA.r.sn+". Check the tag.");
-    if(!xfPhoto) return bad("Add a photo of the serial tag. Scanning takes one for you, or tap Add photo.");
-    var d={as:asWho(),sn:v,model:m,asset:a,noAsset:noTag,dest:dest,leadTruck:lead,scan:scanRaw,rma:dest==="TELLWORKS"?S($("xfRma").value):"",typed:typedList([[sf,"serial"],[af,"asset tag"]]),photo:{data:xfPhoto,mime:"image/jpeg"}};
+    if(!xfPhoto) return bad(snDmg("xf")?"Add a photo of the damaged SN sticker or the pink asset tag. Tap Add photo.":"Add a photo of the serial tag. Scanning takes one for you, or tap Add photo.");
+    var d={as:asWho(),sn:v,model:m,asset:a,noAsset:noTag,dest:dest,leadTruck:lead,scan:scanRaw,rma:dest==="TELLWORKS"?S($("xfRma").value):"",typed:typedList([[sf,"serial"],[af,"asset tag"]]).concat(snDmg("xf")?["SN sticker missing/damaged"]:[]),photo:{data:xfPhoto,mime:"image/jpeg"}};
     var btn=$("xfBtn"); btn.disabled=true; btn.textContent="Saving…";
     var p= rc? save("receiveOrder",[token,cur,rc.row,rc.badSn,d],"Received "+v+" for "+rc.site) : save("transferRadio",[token,cur,d],v+" to "+title(destName));
     p.then(function(r){
@@ -1066,7 +1066,7 @@ function viewInstall(){
     siteField("inSite")+
     '<label id="inModelL" hidden>Model<select id="inModel"><option value="">Choose radio</option>'+data.models.filter(notCounted).map(function(m){return '<option>'+esc(m)+'</option>';}).join("")+'</select><span class="hint">Not in inventory yet, so it\'s added as installed</span></label>'+
     '<div id="inAssetW" hidden>'+scanField("inAsset","T-Mobile asset tag","asset",true)+'</div>'+
-  '</div><div class="photos"><label>Serial tag photo (required)<input id="inPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="inPhB">Add photo</span><img class="thumb" id="inPhP" alt="Serial tag photo" hidden><span class="hint" id="inPhH">Comes from your scan, or tap to take one</span></label></div>'+
+  '</div><div class="photos"><label>Serial tag photo (required)<input id="inPh" type="file" accept="image/*" capture="environment" hidden><span class="btn quiet sm" role="button" tabindex="0" id="inPhB">Add photo</span><img class="thumb" id="inPhP" alt="Serial tag photo" hidden><span class="hint" id="inPhH">Comes from your scan, or tap to take one</span></label></div>'+snDmgHtml("in")+
   '<div id="inErr" class="formerr" hidden></div><div class="actions"><button class="btn red" type="submit" id="inBtn">Install</button></div></form></section>'+
   '<section id="instSec"></section>';
   wireScan(app);
@@ -1096,7 +1096,7 @@ function viewInstall(){
     if(!/^[A-Z0-9]{6,20}$/.test(sn)) return show("Serials use only letters and numbers.");
     if(rs.error) return show(rs.error);
     if(!site) return show("Add the site ID.");
-    var hit=findRadio(sn), d={as:asWho(),sn:sn,site:site,typed:typedList([[sf,"serial"],[af,"asset tag"]])};
+    var hit=findRadio(sn), d={as:asWho(),sn:sn,site:site,typed:typedList([[sf,"serial"],[af,"asset tag"]]).concat(snDmg("in")?["SN sticker missing/damaged"]:[])};
     if((hit?hit.r.model:$("inModel").value)==="AOSD"&&CONS_MODELS.indexOf("AOSD")>=0) return show("No need to install AOSDs here. The AOSD red tag takes 1 off your truck and installs it at the site.");
     if(hit){
       if(hit.m!==cur) return show(sn+" is listed in "+hit.m+" inventory. Switch to "+hit.m+" at the top.");
@@ -1107,7 +1107,7 @@ function viewInstall(){
       if(!d.model) return show("Choose the radio model. "+sn+" isn't in inventory yet, so it'll be added.");
       var dupA=findAsset(d.asset,sn); if(dupA) return show("Asset tag "+d.asset+" is already on radio "+dupA.r.sn+". Check the tag.");
     }
-    if(!inPhoto) return show("Add a photo of the serial tag. Scanning takes one for you, or tap Add photo.");
+    if(!inPhoto) return show(snDmg("in")?"Add a photo of the damaged SN sticker or the pink asset tag. Tap Add photo.":"Add a photo of the serial tag. Scanning takes one for you, or tap Add photo.");
     d.photo={data:inPhoto,mime:"image/jpeg"};
     var btn=$("inBtn"); btn.disabled=true; btn.textContent="Saving…";
     save("installRadio",[token,cur,d],sn+" at "+site).then(function(r){ savedMsg(r,sn+" installed at "+site); return load(true).then(function(){ render(); }); })
@@ -2060,6 +2060,15 @@ function stepCaption(el){
   return null; }
 function stepUnits(box){ var out=[]; [].forEach.call(box.children,function(el){ if(el.hidden||el.matches("legend,.check,.note,.hint,.formerr,.actions,.addrow,.part")) return;
   if(el.matches(".f2")) out=out.concat(stepUnits(el)); else if(stepCaption(el)) out.push(el); }); return out; }
+/* "SN sticker missing or damaged": the required photo can be of the damaged sticker or the pink asset tag.
+   The sheet's TYPED BY HAND column notes it. */
+function snDmgHtml(k){ return '<label class="check"><input type="checkbox" id="'+k+'SnDmg" data-sndmg="'+k+'"> SN sticker missing or damaged</label>'; }
+document.addEventListener("change",function(e){ var k=e.target&&e.target.dataset&&e.target.dataset.sndmg; if(k) snDmgSwap(k); });
+function snDmg(k){ var c=document.getElementById(k+"SnDmg"); return !!(c&&c.checked); }
+function snDmgSwap(k){ var on=snDmg(k), inp=document.getElementById(k+"Ph"); if(!inp) return; var lab=inp.closest("label"), box=lab.querySelector(".cap")||lab;
+  var t=[].filter.call(box.childNodes,function(x){ return x.nodeType===3&&x.textContent.trim(); })[0];
+  if(t) t.textContent=on?"Photo of damaged SN sticker or asset tag (required)":"Serial tag photo (required)";
+  var h=document.getElementById(k+"PhH"); if(h&&!document.getElementById(k+"PhP").src) h.textContent=on?"Take a photo of what's left of the SN sticker, or the pink asset tag":"Comes from your scan, or tap to take one"; }
 function setStep(el,n){ var cap=stepCaption(el); if(!cap) return; var w=cap.querySelector(":scope > .cap");
   if(!w){ var t=[].filter.call(cap.childNodes,function(x){ return x.nodeType===3&&x.textContent.trim(); })[0]; if(!t) return;
     w=document.createElement("span"); w.className="cap"; w.innerHTML='<span class="stepn"></span>'; cap.insertBefore(w,t); w.appendChild(t); }
