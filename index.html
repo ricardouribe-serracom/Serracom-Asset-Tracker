@@ -52,8 +52,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .brand h1{font-size:24px;text-transform:uppercase}
 .brand small{display:block;color:rgba(255,255,255,.78);font-size:12px;font-family:var(--body);letter-spacing:0;text-transform:none;font-weight:400}
 .top-in .sp{flex:1}
-.mkt{display:inline-grid;grid-template-columns:1fr 1fr;background:rgba(255,255,255,.14);border-radius:10px;padding:3px;gap:3px}
-.mkt button{border:0;background:none;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:rgba(255,255,255,.85);cursor:pointer;white-space:nowrap}
+.mkt{display:grid;grid-template-columns:1fr 1fr;flex:1 1 100%;background:rgba(0,0,0,.22);border-radius:12px;padding:4px;gap:4px}
+.mkt button{border:0;background:none;border-radius:9px;padding:10px 12px;font:700 18px/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;color:rgba(255,255,255,.7);cursor:pointer;white-space:nowrap}
 .mkt button[aria-pressed="true"]{background:#fff;color:var(--brand-hd);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
 main{max-width:880px;margin:0 auto;padding-top:14px;display:grid;gap:22px}
@@ -337,7 +337,7 @@ html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="da
     </div>
     <div class="sp"></div>
     <button type="button" class="themebtn" id="themeBtn" aria-label="Dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
-    <div class="mkt" role="group" aria-label="Market" id="mktSwitch"><button type="button" data-m="AU">AU</button><button type="button" data-m="HN">HN</button></div>
+    <div class="mkt" role="group" aria-label="Market" id="mktSwitch"><button type="button" data-m="AU">AUSTIN</button><button type="button" data-m="HN">HOUSTON</button></div>
   </div>
 </header>
 
