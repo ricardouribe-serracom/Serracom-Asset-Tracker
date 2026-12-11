@@ -493,7 +493,7 @@ function build(r){
   if(r.chatOrders&&r.chatOrders.length>1){ var oh=r.chatOrders[0].map(H), oi=function(n){ return hidx(oh,[n]); };
     r.chatOrders.slice(1).forEach(function(x){ var tms=H(x[oi("TMS #")]); if(!/^TMS\d+/.test(tms)) return;
       out.chatOrders.push({tms:tms,conf:S(x[oi("CONF #")]),market:H(x[oi("MARKET")]),site:SN(x[oi("SITE ID")]),inc:H(x[oi("INC #")]),desc:S(x[oi("DESCRIPTION")]),ret:H(x[oi("RETURN")])==="YES",
-        asset:SN(x[oi("EXPECTED ASSET #")]),serial:SN(x[oi("EXPECTED SERIAL #")]),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")]),returnedBy:S(x[oi("RETURNED BY")])}); }); }
+        asset:SN(x[oi("EXPECTED ASSET #")]),serial:(function(v){ return /^(TMS\d{5,}|C\d{6,})$/.test(v)?"":v; })(SN(x[oi("EXPECTED SERIAL #")])),date:toDate(x[oi("EMAIL DATE")]),returnBy:toDate(x[oi("RETURN BY")]),dup:S(x[oi("DUPLICATE SN")]),returned:toDate(x[oi("RETURNED ON")]),returnedBy:S(x[oi("RETURNED BY")])}); }); }
   out.extraPhotos=!!r.extraPhotos; out.leadTruck=!!r.leadTruck; out.boxPhoto=!!r.boxPhoto; out.consStoreOnly=!!r.consStoreOnly;
   out.cons=[];
   if(r.consList&&r.consList.length>1){ var ch2=r.consList[0].map(H), cn2=hidx(ch2,["NAME"]), cc2=hidx(ch2,["CATEGORY"]), cp2=hidx(ch2,["PART NAME"]), ct2=hidx(ch2,["TECHNOLOGIES"]), ca2=hidx(ch2,["AU RESTING STOCK"]), ch3=hidx(ch2,["HN RESTING STOCK"]);

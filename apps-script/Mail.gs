@@ -104,12 +104,14 @@ function parseChat_(m) {
       var tms = at(r, ['ORDER']); if (!/^TMS\d{5,}$/.test(tms)) return;
       rows.push({ tms: tms, conf: at(r, ['CONF']) || conf, market: market, site: at(r, ['SITEID', 'FAILURELOCATIONSITEID']).toUpperCase(), inc: at(r, ['TROUBLETICKET']).toUpperCase(),
         sku: at(r, ['SKUSAP', 'SKU']) || (at(r, ['PARTDESC']).match(/^\d+/) || [''])[0], desc: at(r, ['MATERIALDESCRIPTION']) || at(r, ['PARTDESC']).replace(/^\d+\s*-\s*/, ''), ret: ret ? 'YES' : 'NO',
-        part: at(r, ['EXPECTEDRETURNEDPART']), asset: norm_(at(r, ['EXPECTEDRETURNEDASSET'])), serial: norm_(at(r, ['EXPECTEDRETURNEDSERIAL'])),
+        part: at(r, ['EXPECTEDRETURNEDPART']), asset: notOrderNo_(norm_(at(r, ['EXPECTEDRETURNEDASSET']))), serial: notOrderNo_(norm_(at(r, ['EXPECTEDRETURNEDSERIAL']))),
         date: when, subject: subj });
     });
   });
   return rows;
 }
+/** A TMS # or confirmation # is never a serial or asset tag: blank it if the table was read out of line. */
+function notOrderNo_(v) { return /^(TMS\d{5,}|C\d{6,})$/.test(String(v)) ? '' : v; }
 function chatOrdersTab_(ss) {
   var sh = ss.getSheetByName(CHAT_ORDERS_TAB);
   if (!sh) { sh = newTab_(ss, CHAT_ORDERS_TAB, CHAT_ORDER_HEADERS); sh.getRange('A:A').setNumberFormat('@'); }
