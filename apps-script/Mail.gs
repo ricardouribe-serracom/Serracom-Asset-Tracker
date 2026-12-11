@@ -74,8 +74,15 @@ function textTables_(text) {
       var h = [];
       while (i < tok.length && !isData(tok[i]) && h.length < 20) h.push(tok[i++]);
       if (!h.some(function (x) { return /^order\s*#$/i.test(x); })) continue;
-      var t = { headers: h, rows: [] };
-      while (i + h.length <= tok.length && isData(tok[i])) { t.rows.push(tok.slice(i, i + h.length)); i += h.length; }
+      var t = { headers: h, rows: [] }, starts = /^conf\s*#$/i.test(h[0]) ? /^C\d{6,}$/ : /^TMS\d{5,}$/;
+      // rows are cut at the next row-start token, not by width: Outlook's text view drops empty cells
+      // (blank Expected Returned Asset#). A short row gets blanks put back in front of its last cell (the serial).
+      while (i < tok.length && starts.test(tok[i])) {
+        var r = [tok[i++]];
+        while (i < tok.length && !starts.test(tok[i]) && r.length < h.length && !/^(below are|order\s*#|conf\s*#)/i.test(tok[i])) r.push(tok[i++]);
+        if (r.length < h.length && /SERIAL/i.test(h[h.length - 1]) && r.length >= h.length - 2) { var last = r.pop(); while (r.length < h.length - 1) r.push(''); r.push(last); }
+        t.rows.push(r);
+      }
       out.push(t);
     } else i++;
   }
