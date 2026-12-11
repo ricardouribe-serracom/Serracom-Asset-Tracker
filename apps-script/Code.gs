@@ -113,12 +113,21 @@ function api(body) {
       if (seen) return seen;
     }
     GPS_ = gpsFrom_(req.args || []);
+    marketGate_(req.args || []);
     out = JSON.stringify({ ok: true, val: fn(req.args || []) });
     if (key) cache.put(key, out, 21600);
   } catch (err) {
     out = JSON.stringify({ ok: false, error: String(err && err.message || err) });
   }
   return out;
+}
+/** Leads set up for one market (AU or HN on the Team tab) can only save in that market. Managers and "Both" can use either. */
+function marketGate_(args) {
+  var a1 = args[1], m = typeof a1 === 'string' && MARKETS[a1] ? a1 : (a1 && typeof a1 === 'object' && MARKETS[a1.market] ? a1.market : '');
+  if (!m || typeof args[0] !== 'string' || args[0].length < 16) return;
+  var u; try { u = who_(book_(), args[0]); } catch (e) { return; }   // the function itself reports sign-in problems
+  var home = String(u.market || '').toUpperCase();
+  if (u.role !== 'MANAGER' && MARKETS[home] && home !== m) throw new Error('MARKET_LOCKED:' + home);
 }
 function doPost(e) {
   return ContentService.createTextOutput(api(e.postData.contents)).setMimeType(ContentService.MimeType.JSON);

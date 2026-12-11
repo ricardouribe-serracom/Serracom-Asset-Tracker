@@ -453,6 +453,7 @@ function errText(e){
   if(m.indexOf("NOT_FOUND")>=0) return "That row moved in the sheet. Refresh and try again.";
   if(m.indexOf("BAD_SERIAL")>=0) return "Serials use only letters and numbers.";
   if(m.indexOf("NO_TAB:")>=0) return "The sheet is missing the \""+after("NO_TAB:")+"\" tab. Run setupTabs again.";
+  if(m.indexOf("MARKET_LOCKED")>=0) return "You only have access to "+(CITY[after("MARKET_LOCKED:")]||"your market")+". Ask your manager to approve access to the other market.";
   if(m.indexOf("NOT_INSTALLED")>=0) return "That radio isn't installed anymore. Refresh and try again.";
   if(m.indexOf("CONS_STORE_ONLY")>=0) return "Consumables stay in the warehouse now. Red tags take them from there.";
   if(m.indexOf("NEED_BOX_PHOTO")>=0) return "New radio: scan the T-Mobile asset tag, or add a photo of the asset sticker on its box.";
@@ -2326,9 +2327,14 @@ function drawCons(){
 var curView="dashboard";
 function go(v){ if(v==="log") v="tags"; if(v==="spares") v="inventory"; if(!VIEWS[v]) v="dashboard"; curView=v; [].forEach.call(document.querySelectorAll(".tabs button"),function(b){ b.setAttribute("aria-current",b.dataset.view===v?"page":"false"); }); render(); window.scrollTo(0,0); }
 document.querySelector(".tabs").addEventListener("click",function(e){ var b=e.target.closest("button[data-view]"); if(b&&state.phase!=="signin") go(b.dataset.view); });
-function paintMarket(){ [].forEach.call(document.querySelectorAll("#mktSwitch button"),function(b){ b.setAttribute("aria-pressed",b.dataset.m===cur); });
+function paintMarket(){ var home=homeMarket(); if(home&&cur!==home){ cur=home; store.set("rtt-market",cur); } [].forEach.call(document.querySelectorAll("#mktSwitch button"),function(b){ b.setAttribute("aria-pressed",b.dataset.m===cur); });
   document.documentElement.setAttribute("data-mkt",cur); var tc=document.getElementById("themeColor"); if(tc) tc.setAttribute("content",cur==="AU"?"#1F5A32":"#00456F"); }
-document.getElementById("mktSwitch").addEventListener("click",function(e){ var b=e.target.closest("button[data-m]"); if(!b||b.dataset.m===cur) return; cur=b.dataset.m; store.set("rtt-market",cur); paintMarket(); render(); });
+/** Leads set up for one market see both, but can only open their own. */
+function homeMarket(){ var m=user&&!isMgr?H(user.market):""; return MARKETS[m]?m:""; }
+function marketLocked(m){ var o=scanOverlay('<h3>'+esc(CITY[m])+' is locked</h3><p>You can only have access to one market at a time. If you will be working in '+esc(CITY[m])+', ask your manager to approve access.</p><div style="margin-top:14px"><button class="btn red" type="button" id="mlOk">OK</button></div>');
+  document.getElementById("mlOk").onclick=closeScan; }
+document.getElementById("mktSwitch").addEventListener("click",function(e){ var b=e.target.closest("button[data-m]"); if(!b||b.dataset.m===cur) return;
+  var home=homeMarket(); if(home&&b.dataset.m!==home) return marketLocked(b.dataset.m); cur=b.dataset.m; store.set("rtt-market",cur); paintMarket(); render(); });
 paintMarket();
 go("dashboard");
 load();
